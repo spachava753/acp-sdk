@@ -29,6 +29,15 @@ func TestSessionUpdates(t *testing.T) {
 	// comes from its constructor.
 	titledUpdate := acp.ToolCallUpdateSessionUpdate("call_1")
 	titledUpdate.Title = ptr("Read configuration")
+	markdownPlan := acp.MarkdownPlanUpdateContent("plan-1", "# Plan")
+	markdownPlan.Path = ptr("/workspace/PLAN.md")
+	// cursor_update and subagent_update both carry capabilities, with
+	// different types, so the shared field holds whichever the variant uses.
+	cursor := acp.CursorUpdateSessionUpdate("cursor-1")
+	cursor.Capabilities = &acp.CursorCapabilities{Fork: &acp.CursorForkCapabilities{}}
+	cursor.Anchor = ptr(acp.AgentMessageCursorAnchor("msg-1", acp.CursorAnchorPositionAfter))
+	subagent := acp.SubagentUpdateSessionUpdate("child")
+	subagent.Capabilities = &acp.SubagentSessionCapabilities{Cancel: &acp.SessionCancelCapabilities{}}
 	inSession := func(u acp.SessionUpdate) acp.SessionNotification {
 		return acp.SessionNotification{SessionID: "session-1", Update: u}
 	}
@@ -73,14 +82,15 @@ func TestSessionUpdates(t *testing.T) {
 			check:   checkPlan("items"),
 		},
 		{
-			name: "plan_file", notification: inSession(acp.PlanUpdateSessionUpdate(acp.FilePlanUpdateContent("plan-1", "file:///workspace/PLAN.md"))),
-			literal: `{"sessionId":"session-1","update":{"sessionUpdate":"plan_update","plan":{"type":"file","planId":"plan-1","uri":"file:///workspace/PLAN.md"}}}`,
-			check:   checkPlan("file"),
-		},
-		{
-			name: "plan_markdown", notification: inSession(acp.PlanUpdateSessionUpdate(acp.MarkdownPlanUpdateContent("plan-1", "# Plan"))),
-			literal: `{"sessionId":"session-1","update":{"sessionUpdate":"plan_update","plan":{"type":"markdown","planId":"plan-1","content":"# Plan"}}}`,
-			check:   checkPlan("markdown"),
+			// A Markdown plan can name the file that holds it.
+			name: "plan_markdown", notification: inSession(acp.PlanUpdateSessionUpdate(markdownPlan)),
+			literal: `{"sessionId":"session-1","update":{"sessionUpdate":"plan_update","plan":{"type":"markdown","planId":"plan-1","content":"# Plan","path":"/workspace/PLAN.md"}}}`,
+			check: func(t *testing.T, n *acp.SessionNotification) {
+				checkPlan("markdown")(t, n)
+				if p := n.Update.Plan; p.Content != "# Plan" || p.Path == nil || *p.Path != "/workspace/PLAN.md" {
+					t.Errorf("markdown plan = %#v", p)
+				}
+			},
 		},
 		{
 			name: "plan_removed", notification: inSession(acp.PlanRemovedSessionUpdate("plan-1")),
@@ -92,11 +102,32 @@ func TestSessionUpdates(t *testing.T) {
 			},
 		},
 		{
-			// The parent session carries the update; the child is its payload.
-			name: "subagent_update", notification: acp.SessionNotification{SessionID: "parent", Update: acp.SubagentUpdateSessionUpdate("child")},
-			literal: `{"sessionId":"parent","update":{"sessionUpdate":"subagent_update","sessionId":"child"}}`,
+			name: "cursor_update", notification: inSession(cursor),
+			literal: `{"sessionId":"session-1","update":{"sessionUpdate":"cursor_update","cursorId":"cursor-1","capabilities":{"fork":{}},"anchor":{"type":"agent_message","messageId":"msg-1","position":"after"}}}`,
 			check: func(t *testing.T, n *acp.SessionNotification) {
-				if n.SessionID != "parent" || n.Update.SessionID != "child" || n.Update.SessionUpdate != acp.SessionUpdateTypeSubagentUpdate {
+				caps, ok := n.Update.Capabilities.(*acp.CursorCapabilities)
+				if n.Update.SessionUpdate != acp.SessionUpdateTypeCursorUpdate || n.Update.CursorID != "cursor-1" || !ok || caps.Fork == nil ||
+					n.Update.Anchor == nil || n.Update.Anchor.Type != acp.CursorAnchorTypeAgentMessage || n.Update.Anchor.MessageID != "msg-1" {
+					t.Errorf("cursor update = %#v", n.Update)
+				}
+			},
+		},
+		{
+			name: "prompt_suggestions_update", notification: inSession(acp.PromptSuggestionsUpdateSessionUpdate([]acp.PromptSuggestion{{Prompt: []acp.ContentBlock{acp.TextContentBlock("Run the tests")}}})),
+			literal: `{"sessionId":"session-1","update":{"sessionUpdate":"prompt_suggestions_update","suggestions":[{"prompt":[{"type":"text","text":"Run the tests"}]}]}}`,
+			check: func(t *testing.T, n *acp.SessionNotification) {
+				if n.Update.SessionUpdate != acp.SessionUpdateTypePromptSuggestionsUpdate || len(n.Update.Suggestions) != 1 || n.Update.Suggestions[0].Prompt[0].Text != "Run the tests" {
+					t.Errorf("prompt suggestions = %#v", n.Update)
+				}
+			},
+		},
+		{
+			// The parent session carries the update; the child is its payload.
+			name: "subagent_update", notification: acp.SessionNotification{SessionID: "parent", Update: subagent},
+			literal: `{"sessionId":"parent","update":{"sessionUpdate":"subagent_update","sessionId":"child","capabilities":{"cancel":{}}}}`,
+			check: func(t *testing.T, n *acp.SessionNotification) {
+				caps, ok := n.Update.Capabilities.(*acp.SubagentSessionCapabilities)
+				if n.SessionID != "parent" || n.Update.SessionID != "child" || n.Update.SessionUpdate != acp.SessionUpdateTypeSubagentUpdate || !ok || caps.Cancel == nil {
 					t.Errorf("subagent update = %#v", n)
 				}
 			},

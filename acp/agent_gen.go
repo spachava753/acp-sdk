@@ -11,13 +11,11 @@ import (
 	"github.com/spachava753/acp-sdk/jsonrpc"
 )
 
-// AuthStatusUpdate: **UNSTABLE**
+// AuthStatusUpdate: Notification that the Agent's authentication status changed.
 //
-// This capability is not part of the spec yet, and may be removed or changed at any point.
+// Only sent by Agents that advertise the `auth.status` capability.
 //
-// Notification that the agent's authentication state changed.
-//
-// Only sent by agents that advertise the `auth.status` capability.
+// See protocol docs: [Status updates](https://agentclientprotocol.com/protocol/v1/draft/authentication#status-updates)
 func (c *AgentConnection) AuthStatusUpdate(ctx context.Context, params *AuthStatusUpdateNotification) error {
 	return notify(ctx, c.rpc.conn, MethodAuthStatusUpdate, params)
 }
@@ -80,6 +78,17 @@ func (c *AgentConnection) ProxySuccessor(ctx context.Context, params *ProxySucce
 // sends it to the proxy to deliver a notification from the successor.
 func (c *AgentConnection) ProxySuccessorNotification(ctx context.Context, params *ProxySuccessorNotification) error {
 	return notify(ctx, c.rpc.conn, MethodProxySuccessor, params)
+}
+
+// QuotaStatusUpdate: **UNSTABLE**
+//
+// This capability is not part of the spec yet, and may be removed or changed at any point.
+//
+// Notification that the quota of the accounts the Agent uses changed.
+//
+// Only sent by Agents that advertise the `quota` capability.
+func (c *AgentConnection) QuotaStatusUpdate(ctx context.Context, params *QuotaStatusUpdateNotification) error {
+	return notify(ctx, c.rpc.conn, MethodQuotaStatusUpdate, params)
 }
 
 // SessionRequestPermission: Requests permission from the user for a tool call operation.
@@ -319,6 +328,19 @@ func handleAgentRequest(ctx context.Context, handler any, req *jsonrpc.Request) 
 			return nil, err
 		}
 		return nil, h.ProxySuccessorNotification(ctx, params)
+	case MethodQuotaStatus:
+		if !req.IsCall() {
+			return nil, nil
+		}
+		h, ok := handler.(QuotaStatusHandler)
+		if !ok {
+			return nil, methodNotFound(req.Method)
+		}
+		params, err := decodeProtocolParams[QuotaStatusRequest](req)
+		if err != nil {
+			return nil, err
+		}
+		return rpcResult(h.QuotaStatus(ctx, params))
 	case MethodSessionArchive:
 		if !req.IsCall() {
 			return nil, nil

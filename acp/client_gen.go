@@ -11,14 +11,13 @@ import (
 	"github.com/spachava753/acp-sdk/jsonrpc"
 )
 
-// AuthStatus: **UNSTABLE**
+// AuthStatus: Queries the Agent's current authentication status.
 //
-// This capability is not part of the spec yet, and may be removed or changed at any point.
+// This method is only available if the Agent advertises the `auth.status` capability.
+// Agents MUST NOT change any state when they handle it, and MUST NOT reject it
+// with `-32000` (Authentication required).
 //
-// Queries the agent's current authentication state.
-//
-// This method is only available if the agent advertises the `auth.status` capability.
-// It MUST NOT change any agent state, and agents MUST NOT reject it with `auth_required`.
+// See protocol docs: [Querying the status](https://agentclientprotocol.com/protocol/v1/draft/authentication#querying-the-status)
 func (c *Client) AuthStatus(ctx context.Context, params *AuthStatusRequest) (*AuthStatusResponse, error) {
 	return call[AuthStatusResponse](ctx, c.rpc.conn, MethodAuthStatus, params)
 }
@@ -120,6 +119,18 @@ func (c *Client) ProxySuccessorNotification(ctx context.Context, params *ProxySu
 	return notify(ctx, c.rpc.conn, MethodProxySuccessor, params)
 }
 
+// QuotaStatus: **UNSTABLE**
+//
+// This capability is not part of the spec yet, and may be removed or changed at any point.
+//
+// Returns a snapshot of the quota of the accounts the Agent uses.
+//
+// This method is only available if the Agent advertises the `quota` capability.
+// It names no session.
+func (c *Client) QuotaStatus(ctx context.Context, params *QuotaStatusRequest) (*QuotaStatusResponse, error) {
+	return call[QuotaStatusResponse](ctx, c.rpc.conn, MethodQuotaStatus, params)
+}
+
 // SessionArchive: **UNSTABLE**
 //
 // This capability is not part of the spec yet, and may be removed or changed at any point.
@@ -139,7 +150,9 @@ func (c *Client) SessionArchive(ctx context.Context, params *ArchiveSessionReque
 // - Stop all language model requests as soon as possible
 // - Abort all tool call invocations in progress
 // - Send any pending `session/update` notifications
-// - Respond to the original `session/prompt` request with the `cancelled` stop reason
+//
+// The Agent MUST then respond to the original `session/prompt` request with
+// the `cancelled` stop reason.
 //
 // See protocol docs: [Cancellation](https://agentclientprotocol.com/protocol/v1/draft/prompt-turn#cancellation)
 func (c *Client) SessionCancel(ctx context.Context, params *CancelNotification) error {
@@ -150,7 +163,7 @@ func (c *Client) SessionCancel(ctx context.Context, params *CancelNotification) 
 //
 // This method is only available if the agent advertises the `sessionCapabilities.close` capability.
 //
-// The agent must cancel any ongoing work (as if `session/cancel` was called)
+// The agent MUST cancel any ongoing work (as if `session/cancel` was called)
 // and then free up any resources associated with the session.
 func (c *Client) SessionClose(ctx context.Context, params *CloseSessionRequest) (*CloseSessionResponse, error) {
 	return call[CloseSessionResponse](ctx, c.rpc.conn, MethodSessionClose, params)
@@ -169,7 +182,7 @@ func (c *Client) SessionDelete(ctx context.Context, params *DeleteSessionRequest
 //
 // Forks an existing session to create a new independent session.
 //
-// This method is only available if the agent advertises the `session.fork` capability.
+// This method is only available if the agent advertises the `sessionCapabilities.fork` capability.
 //
 // The agent should create a new session with the same conversation context as the
 // original, allowing operations like generating summaries without affecting the
@@ -267,7 +280,7 @@ func (c *Client) SessionSetConfigOption(ctx context.Context, params *SetSessionC
 // Allows switching between different agent modes (e.g., "ask", "architect", "code")
 // that affect system prompts, tool availability, and permission behaviors.
 //
-// The mode must be one of the modes advertised in `availableModes` during session
+// The mode MUST be one of the modes advertised in `availableModes` during session
 // creation or loading. Agents may also change modes autonomously and notify the
 // client via `current_mode_update` notifications.
 //
@@ -417,6 +430,19 @@ func handleClientRequest(ctx context.Context, handler any, req *jsonrpc.Request)
 			return nil, err
 		}
 		return nil, h.ProxySuccessorNotification(ctx, params)
+	case MethodQuotaStatusUpdate:
+		if req.IsCall() {
+			return nil, methodNotFound(req.Method)
+		}
+		h, ok := handler.(QuotaStatusUpdateHandler)
+		if !ok {
+			return nil, methodNotFound(req.Method)
+		}
+		params, err := decodeProtocolParams[QuotaStatusUpdateNotification](req)
+		if err != nil {
+			return nil, err
+		}
+		return nil, h.QuotaStatusUpdate(ctx, params)
 	case MethodSessionRequestPermission:
 		if !req.IsCall() {
 			return nil, nil
