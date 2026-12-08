@@ -16,6 +16,7 @@ var nullSensitiveFields = map[string][]string{
 	"Error":             {"data"},
 	"SessionInfoUpdate": {"title", "updatedAt"},
 	"CompactionUpdate":  {"summary", "error", "_meta"},
+	"CursorUpdate":      {"capabilities", "_meta"},
 }
 
 func preservesJSONNull(defs map[string]*jsonschema.Schema, jsonName string, prop *jsonschema.Schema) bool {

@@ -48,8 +48,13 @@ func checkSenderRule(defs map[string]*jsonschema.Schema, name string, schema *js
 		if !reflect.DeepEqual(rest, jsonschema.Schema{}) {
 			fail(part + " may only list required properties and restate their types")
 		}
-		if len(cond.Required) == 0 || len(cond.Properties) != len(cond.Required) {
-			fail(part + " must restate the type of each required property")
+		if len(cond.Required) == 0 {
+			fail(part + " must require a property")
+		}
+		for prop := range cond.Properties {
+			if !slices.Contains(cond.Required, prop) {
+				fail(fmt.Sprintf("%s restates %q without requiring it", part, prop))
+			}
 		}
 		for _, prop := range cond.Required {
 			declared, restated := schema.Properties[prop], cond.Properties[prop]

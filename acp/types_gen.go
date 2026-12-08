@@ -3528,37 +3528,9 @@ type CursorUpdate struct {
 	Anchor       *CursorAnchor       `json:"anchor,omitempty"`
 	Capabilities *CursorCapabilities `json:"capabilities,omitempty"`
 	CursorID     CursorId            `json:"cursorId"`
-}
-
-// UnmarshalJSON implements json.Unmarshaler.
-func (u *CursorUpdate) UnmarshalJSON(data []byte) error {
-	if err := requireJSONProperties(data, []string{"cursorId"}, []string{"cursorId"}); err != nil {
-		return err
-	}
-	type alias CursorUpdate
-	decoded := alias{}
-	raw := struct {
-		Meta         json.RawMessage `json:"_meta"`
-		Capabilities json.RawMessage `json:"capabilities"`
-		*alias
-	}{alias: &decoded}
-	if err := unmarshalJSON(data, &raw); err != nil {
-		return err
-	}
-	if len(raw.Meta) > 0 {
-		var value Meta
-		if err := unmarshalJSON(raw.Meta, &value); err == nil {
-			decoded.Meta = value
-		}
-	}
-	if len(raw.Capabilities) > 0 {
-		var value *CursorCapabilities
-		if err := unmarshalJSON(raw.Capabilities, &value); err == nil {
-			decoded.Capabilities = value
-		}
-	}
-	*u = CursorUpdate(decoded)
-	return nil
+	// NullFields lists JSON field names to send as explicit null, regardless of their values.
+	// Decoding records explicit nulls here, separately from omitted fields.
+	NullFields []string `json:"-"`
 }
 
 // DeleteSessionRequest: Request parameters for deleting an existing session from `session/list`.
@@ -12234,6 +12206,13 @@ func (u SessionUpdate) MarshalJSON() ([]byte, error) {
 		if slices.Contains(u.NullFields, "summary") {
 			w.Summary = new(*[]ContentBlock)
 		}
+	case SessionUpdateTypeCursorUpdate:
+		if slices.Contains(u.NullFields, "_meta") {
+			w.Meta = new(Meta)
+		}
+		if slices.Contains(u.NullFields, "capabilities") {
+			w.Capabilities = new(any)
+		}
 	case SessionUpdateTypeSubagentUpdate:
 		if slices.Contains(u.NullFields, "_meta") {
 			w.Meta = new(Meta)
@@ -13064,9 +13043,13 @@ func (u *SessionUpdate) UnmarshalJSON(data []byte) error {
 				return err
 			}
 			if len(raw.Meta) > 0 {
-				var value Meta
-				if err := unmarshalJSON(raw.Meta, &value); err == nil {
-					decoded.Meta = value
+				if isJSONNull(raw.Meta) {
+					decoded.NullFields = append(decoded.NullFields, "_meta")
+				} else {
+					var value Meta
+					if err := unmarshalJSON(raw.Meta, &value); err == nil {
+						decoded.Meta = value
+					}
 				}
 			}
 			if len(raw.Anchor) > 0 {
@@ -13077,9 +13060,13 @@ func (u *SessionUpdate) UnmarshalJSON(data []byte) error {
 				decoded.Anchor = value
 			}
 			if len(raw.Capabilities) > 0 {
-				var value *CursorCapabilities
-				if err := unmarshalJSON(raw.Capabilities, &value); err == nil {
-					decoded.Capabilities = value
+				if isJSONNull(raw.Capabilities) {
+					decoded.NullFields = append(decoded.NullFields, "capabilities")
+				} else {
+					var value *CursorCapabilities
+					if err := unmarshalJSON(raw.Capabilities, &value); err == nil {
+						decoded.Capabilities = value
+					}
 				}
 			}
 			if len(raw.CursorID) > 0 {
@@ -15836,6 +15823,72 @@ func (u *CompactionUpdate) UnmarshalJSON(data []byte) error {
 		}
 	}
 	*u = CompactionUpdate(decoded)
+	return nil
+}
+
+// MarshalJSON implements json.Marshaler.
+func (u CursorUpdate) MarshalJSON() ([]byte, error) {
+	type alias CursorUpdate
+	a := alias(u)
+	type wire struct {
+		*alias
+		Meta         *Meta                `json:"_meta,omitempty"`
+		Capabilities **CursorCapabilities `json:"capabilities,omitempty"`
+	}
+	w := wire{alias: &a}
+	if a.Meta != nil {
+		Meta := a.Meta
+		w.Meta = &Meta
+	}
+	if a.Capabilities != nil {
+		Capabilities := a.Capabilities
+		w.Capabilities = &Capabilities
+	}
+	if slices.Contains(a.NullFields, "_meta") {
+		w.Meta = new(Meta)
+	}
+	if slices.Contains(a.NullFields, "capabilities") {
+		w.Capabilities = new(*CursorCapabilities)
+	}
+	return json.Marshal(w)
+}
+
+// UnmarshalJSON implements json.Unmarshaler.
+func (u *CursorUpdate) UnmarshalJSON(data []byte) error {
+	if err := requireJSONProperties(data, []string{"cursorId"}, []string{"cursorId"}); err != nil {
+		return err
+	}
+	type alias CursorUpdate
+	decoded := alias{}
+	raw := struct {
+		Meta         json.RawMessage `json:"_meta"`
+		Capabilities json.RawMessage `json:"capabilities"`
+		*alias
+	}{alias: &decoded}
+	if err := unmarshalJSON(data, &raw); err != nil {
+		return err
+	}
+	if len(raw.Meta) > 0 {
+		if isJSONNull(raw.Meta) {
+			decoded.NullFields = append(decoded.NullFields, "_meta")
+		} else {
+			var value Meta
+			if err := unmarshalJSON(raw.Meta, &value); err == nil {
+				decoded.Meta = value
+			}
+		}
+	}
+	if len(raw.Capabilities) > 0 {
+		if isJSONNull(raw.Capabilities) {
+			decoded.NullFields = append(decoded.NullFields, "capabilities")
+		} else {
+			var value *CursorCapabilities
+			if err := unmarshalJSON(raw.Capabilities, &value); err == nil {
+				decoded.Capabilities = value
+			}
+		}
+	}
+	*u = CursorUpdate(decoded)
 	return nil
 }
 

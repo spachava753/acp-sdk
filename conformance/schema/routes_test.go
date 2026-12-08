@@ -42,7 +42,7 @@ const (
 	elicitationForm = `{"mode":"form","sessionId":"sess_abc123","message":"Please enter your name","requestedSchema":{"type":"object","properties":{"name":{"type":"string"}},"required":["name"]}}`
 	mcpToolsList    = `{"serverId":"server-1","requestId":"request-1","method":"tools/list"}`
 	mcpCustom       = `{"serverId":"server","requestId":"logical-id","method":"custom/message"}`
-	quotaPools      = `{"pools":[{"poolId":"plan","label":"Max plan","state":"available","meters":[{"meterId":"weekly","usedPercent":42.5,"window":"7d","resetsAt":"2026-12-14T00:00:00Z","status":"ok"}]}]}`
+	quotaPools      = `{"pools":[{"poolId":"plan","label":"Max plan","state":"available","meters":[{"meterId":"weekly","usedPercent":42.5,"window":"P7D","resetsAt":"2026-12-14T00:00:00Z","status":"ok"}]}]}`
 )
 
 // TestRequestRoutes sends each typed request from the side that owns it and
