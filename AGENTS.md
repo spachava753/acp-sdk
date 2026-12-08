@@ -32,6 +32,8 @@ Generated ACP package files are written into `acp/` from that schema. Do not edi
 
 When changing generator behavior, add or update a focused golden fixture under `internal/schemagen/testdata/`, run `go test ./internal/schemagen/...`, then run `go test ./...`.
 
+The scheduled "Update ACP schema" workflow (`.github/workflows/update-schema.yml`) refreshes the schema nightly, regenerates, runs `go test ./...` and force-pushes the result to `automation/update-acp-schema` with a PR. When regeneration or tests fail it opens the PR as a draft and the run fails. Fix such updates on that branch: once it has a commit from someone else, the job stops rewriting it until the PR is merged or closed. Upstream renames and removals usually only need the conformance tests updated for the new generated API.
+
 `internal/schemagen/rpcgen/sides.go` maps each schema `x-side` to the endpoints that handle its methods. Generation fails on an unmapped side or on conflicting generated names; resolve those in the generator rather than by skipping schema features.
 
 Generate schema-dependent code only. Keep reusable runtime helpers, such as JSON decoding utilities, in handwritten files; generated code should call them.

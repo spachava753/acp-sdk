@@ -33,6 +33,7 @@ func Generate(schema *jsonschema.Schema) []byte {
 		if ignoredProtocolRefs[name] || (docsIgnored(def) && !publicRefs[name]) {
 			continue
 		}
+		checkConditionals(schema.Defs, name, def)
 		codes, meta, tail := definition(schema.Defs, goNames[name], def)
 		definitions = append(definitions, codes...)
 		trailing = append(trailing, tail...)

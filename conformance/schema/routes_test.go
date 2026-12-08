@@ -18,6 +18,7 @@ import (
 // method's exact request and response types at compile time.
 var (
 	_ func(*acp.Client, context.Context, *acp.AuthStatusRequest) (*acp.AuthStatusResponse, error)                        = (*acp.Client).AuthStatus
+	_ func(*acp.Client, context.Context, *acp.QuotaStatusRequest) (*acp.QuotaStatusResponse, error)                      = (*acp.Client).QuotaStatus
 	_ func(*acp.Client, context.Context, *acp.ArchiveSessionRequest) (*acp.ArchiveSessionResponse, error)                = (*acp.Client).SessionArchive
 	_ func(*acp.Client, context.Context, *acp.UnarchiveSessionRequest) (*acp.UnarchiveSessionResponse, error)            = (*acp.Client).SessionUnarchive
 	_ func(*acp.Client, context.Context, *acp.SessionStatusRequest) (*acp.SessionStatusResponse, error)                  = (*acp.Client).SessionStatus
@@ -41,6 +42,7 @@ const (
 	elicitationForm = `{"mode":"form","sessionId":"sess_abc123","message":"Please enter your name","requestedSchema":{"type":"object","properties":{"name":{"type":"string"}},"required":["name"]}}`
 	mcpToolsList    = `{"serverId":"server-1","requestId":"request-1","method":"tools/list"}`
 	mcpCustom       = `{"serverId":"server","requestId":"logical-id","method":"custom/message"}`
+	quotaPools      = `{"pools":[{"poolId":"plan","label":"Max plan","state":"available","meters":[{"meterId":"weekly","usedPercent":42.5,"window":"P7D","resetsAt":"2026-12-14T00:00:00Z","status":"ok"}]}]}`
 )
 
 // TestRequestRoutes sends each typed request from the side that owns it and
@@ -61,6 +63,10 @@ func TestRequestRoutes(t *testing.T) {
 		{
 			name: "auth_status", via: clientRequest((*acp.Client).AuthStatus), method: "auth/status",
 			params: `{}`, reply: `{"state":"authenticated","accounts":[{"label":"Key","active":true}]}`, served: `{"state":"not_required"}`,
+		},
+		{
+			name: "quota_status", via: clientRequest((*acp.Client).QuotaStatus), method: "quota/status",
+			params: `{}`, reply: quotaPools, served: `{"pools":[]}`,
 		},
 		{
 			name: "session_archive", via: clientRequest((*acp.Client).SessionArchive), method: "session/archive",
@@ -143,6 +149,12 @@ func TestRequestRoutes(t *testing.T) {
 			name: "mcp_message_logical_id", via: agentRequest((*acp.AgentConnection).McpMessage), method: "mcp/message",
 			params: mcpCustom, reply: `{"result":null}`, served: `{"result":null}`,
 		},
+		{
+			// Agents must not name a tool call without its session, but like
+			// upstream's decoder the SDK leaves that rule to senders.
+			name: "mcp_message_tool_call", via: agentRequest((*acp.AgentConnection).McpMessage), method: "mcp/message",
+			params: `{"serverId":"server-1","requestId":"request-2","method":"tools/call","toolCallId":"call_1"}`, reply: `{"result":null}`, served: `{"result":null}`,
+		},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			request, result := tt.via.send(t, tt.method, tt.params, tt.reply)
@@ -168,6 +180,7 @@ func TestNotificationRoutes(t *testing.T) {
 	}{
 		{"session_cancel", clientNotification((*acp.Client).SessionCancel), "session/cancel", `{"sessionId":"session-1"}`},
 		{"auth_status_update", agentNotification((*acp.AgentConnection).AuthStatusUpdate), "auth/status_update", `{"state":"unauthenticated"}`},
+		{"quota_status_update", agentNotification((*acp.AgentConnection).QuotaStatusUpdate), "quota/status_update", quotaPools},
 		{"elicitation_complete", agentNotification((*acp.AgentConnection).ElicitationComplete), "elicitation/complete", `{"elicitationId":"elicit_1"}`},
 		{"mcp_message", clientNotification((*acp.Client).McpMessageNotification), "mcp/message", `{"serverId":"server-1","requestId":"request-1","method":"notifications/tools/list"}`},
 		{"mcp_message_logical_id", clientNotification((*acp.Client).McpMessageNotification), "mcp/message", mcpCustom},

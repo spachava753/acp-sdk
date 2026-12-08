@@ -9,22 +9,19 @@ package acp
 import "context"
 
 const (
-	// MethodAuthStatus: **UNSTABLE**
+	// MethodAuthStatus: Queries the Agent's current authentication status.
 	//
-	// This capability is not part of the spec yet, and may be removed or changed at any point.
+	// This method is only available if the Agent advertises the `auth.status` capability.
+	// Agents MUST NOT change any state when they handle it, and MUST NOT reject it
+	// with `-32000` (Authentication required).
 	//
-	// Queries the agent's current authentication state.
-	//
-	// This method is only available if the agent advertises the `auth.status` capability.
-	// It MUST NOT change any agent state, and agents MUST NOT reject it with `auth_required`.
+	// See protocol docs: [Querying the status](https://agentclientprotocol.com/protocol/v1/draft/authentication#querying-the-status)
 	MethodAuthStatus = "auth/status"
-	// MethodAuthStatusUpdate: **UNSTABLE**
+	// MethodAuthStatusUpdate: Notification that the Agent's authentication status changed.
 	//
-	// This capability is not part of the spec yet, and may be removed or changed at any point.
+	// Only sent by Agents that advertise the `auth.status` capability.
 	//
-	// Notification that the agent's authentication state changed.
-	//
-	// Only sent by agents that advertise the `auth.status` capability.
+	// See protocol docs: [Status updates](https://agentclientprotocol.com/protocol/v1/draft/authentication#status-updates)
 	MethodAuthStatusUpdate = "auth/status_update"
 	// MethodAuthenticate: Authenticates the client using the specified authentication method.
 	//
@@ -110,6 +107,23 @@ const (
 	// it to the proxy to deliver a request from the successor. The wrapped request's result
 	// or error is returned unchanged.
 	MethodProxySuccessor = "proxy/successor"
+	// MethodQuotaStatus: **UNSTABLE**
+	//
+	// This capability is not part of the spec yet, and may be removed or changed at any point.
+	//
+	// Returns a snapshot of the quota of the accounts the Agent uses.
+	//
+	// This method is only available if the Agent advertises the `quota` capability.
+	// It names no session.
+	MethodQuotaStatus = "quota/status"
+	// MethodQuotaStatusUpdate: **UNSTABLE**
+	//
+	// This capability is not part of the spec yet, and may be removed or changed at any point.
+	//
+	// Notification that the quota of the accounts the Agent uses changed.
+	//
+	// Only sent by Agents that advertise the `quota` capability.
+	MethodQuotaStatusUpdate = "quota/status_update"
 	// MethodSessionArchive: **UNSTABLE**
 	//
 	// This capability is not part of the spec yet, and may be removed or changed at any point.
@@ -126,7 +140,9 @@ const (
 	// - Stop all language model requests as soon as possible
 	// - Abort all tool call invocations in progress
 	// - Send any pending `session/update` notifications
-	// - Respond to the original `session/prompt` request with the `cancelled` stop reason
+	//
+	// The Agent MUST then respond to the original `session/prompt` request with
+	// the `cancelled` stop reason.
 	//
 	// See protocol docs: [Cancellation](https://agentclientprotocol.com/protocol/v1/draft/prompt-turn#cancellation)
 	MethodSessionCancel = "session/cancel"
@@ -134,7 +150,7 @@ const (
 	//
 	// This method is only available if the agent advertises the `sessionCapabilities.close` capability.
 	//
-	// The agent must cancel any ongoing work (as if `session/cancel` was called)
+	// The agent MUST cancel any ongoing work (as if `session/cancel` was called)
 	// and then free up any resources associated with the session.
 	MethodSessionClose = "session/close"
 	// MethodSessionDelete: Deletes an existing session from `session/list`.
@@ -147,7 +163,7 @@ const (
 	//
 	// Forks an existing session to create a new independent session.
 	//
-	// This method is only available if the agent advertises the `session.fork` capability.
+	// This method is only available if the agent advertises the `sessionCapabilities.fork` capability.
 	//
 	// The agent should create a new session with the same conversation context as the
 	// original, allowing operations like generating summaries without affecting the
@@ -232,7 +248,7 @@ const (
 	// Allows switching between different agent modes (e.g., "ask", "architect", "code")
 	// that affect system prompts, tool availability, and permission behaviors.
 	//
-	// The mode must be one of the modes advertised in `availableModes` during session
+	// The mode MUST be one of the modes advertised in `availableModes` during session
 	// creation or loading. Agents may also change modes autonomously and notify the
 	// client via `current_mode_update` notifications.
 	//
@@ -336,26 +352,23 @@ const (
 
 // AuthStatusHandler handles auth/status requests.
 type AuthStatusHandler interface {
-	// AuthStatus: **UNSTABLE**
+	// AuthStatus: Queries the Agent's current authentication status.
 	//
-	// This capability is not part of the spec yet, and may be removed or changed at any point.
+	// This method is only available if the Agent advertises the `auth.status` capability.
+	// Agents MUST NOT change any state when they handle it, and MUST NOT reject it
+	// with `-32000` (Authentication required).
 	//
-	// Queries the agent's current authentication state.
-	//
-	// This method is only available if the agent advertises the `auth.status` capability.
-	// It MUST NOT change any agent state, and agents MUST NOT reject it with `auth_required`.
+	// See protocol docs: [Querying the status](https://agentclientprotocol.com/protocol/v1/draft/authentication#querying-the-status)
 	AuthStatus(context.Context, *AuthStatusRequest) (*AuthStatusResponse, error)
 }
 
 // AuthStatusUpdateHandler handles auth/status_update notifications.
 type AuthStatusUpdateHandler interface {
-	// AuthStatusUpdate: **UNSTABLE**
+	// AuthStatusUpdate: Notification that the Agent's authentication status changed.
 	//
-	// This capability is not part of the spec yet, and may be removed or changed at any point.
+	// Only sent by Agents that advertise the `auth.status` capability.
 	//
-	// Notification that the agent's authentication state changed.
-	//
-	// Only sent by agents that advertise the `auth.status` capability.
+	// See protocol docs: [Status updates](https://agentclientprotocol.com/protocol/v1/draft/authentication#status-updates)
 	AuthStatusUpdate(context.Context, *AuthStatusUpdateNotification) error
 }
 
@@ -514,6 +527,31 @@ type ProxySuccessorNotificationHandler interface {
 	ProxySuccessorNotification(context.Context, *ProxySuccessorNotification) error
 }
 
+// QuotaStatusHandler handles quota/status requests.
+type QuotaStatusHandler interface {
+	// QuotaStatus: **UNSTABLE**
+	//
+	// This capability is not part of the spec yet, and may be removed or changed at any point.
+	//
+	// Returns a snapshot of the quota of the accounts the Agent uses.
+	//
+	// This method is only available if the Agent advertises the `quota` capability.
+	// It names no session.
+	QuotaStatus(context.Context, *QuotaStatusRequest) (*QuotaStatusResponse, error)
+}
+
+// QuotaStatusUpdateHandler handles quota/status_update notifications.
+type QuotaStatusUpdateHandler interface {
+	// QuotaStatusUpdate: **UNSTABLE**
+	//
+	// This capability is not part of the spec yet, and may be removed or changed at any point.
+	//
+	// Notification that the quota of the accounts the Agent uses changed.
+	//
+	// Only sent by Agents that advertise the `quota` capability.
+	QuotaStatusUpdate(context.Context, *QuotaStatusUpdateNotification) error
+}
+
 // SessionArchiveHandler handles session/archive requests.
 type SessionArchiveHandler interface {
 	// SessionArchive: **UNSTABLE**
@@ -536,7 +574,9 @@ type SessionCancelHandler interface {
 	// - Stop all language model requests as soon as possible
 	// - Abort all tool call invocations in progress
 	// - Send any pending `session/update` notifications
-	// - Respond to the original `session/prompt` request with the `cancelled` stop reason
+	//
+	// The Agent MUST then respond to the original `session/prompt` request with
+	// the `cancelled` stop reason.
 	//
 	// See protocol docs: [Cancellation](https://agentclientprotocol.com/protocol/v1/draft/prompt-turn#cancellation)
 	SessionCancel(context.Context, *CancelNotification) error
@@ -548,7 +588,7 @@ type SessionCloseHandler interface {
 	//
 	// This method is only available if the agent advertises the `sessionCapabilities.close` capability.
 	//
-	// The agent must cancel any ongoing work (as if `session/cancel` was called)
+	// The agent MUST cancel any ongoing work (as if `session/cancel` was called)
 	// and then free up any resources associated with the session.
 	SessionClose(context.Context, *CloseSessionRequest) (*CloseSessionResponse, error)
 }
@@ -569,7 +609,7 @@ type SessionForkHandler interface {
 	//
 	// Forks an existing session to create a new independent session.
 	//
-	// This method is only available if the agent advertises the `session.fork` capability.
+	// This method is only available if the agent advertises the `sessionCapabilities.fork` capability.
 	//
 	// The agent should create a new session with the same conversation context as the
 	// original, allowing operations like generating summaries without affecting the
@@ -690,7 +730,7 @@ type SessionSetModeHandler interface {
 	// Allows switching between different agent modes (e.g., "ask", "architect", "code")
 	// that affect system prompts, tool availability, and permission behaviors.
 	//
-	// The mode must be one of the modes advertised in `availableModes` during session
+	// The mode MUST be one of the modes advertised in `availableModes` during session
 	// creation or loading. Agents may also change modes autonomously and notify the
 	// client via `current_mode_update` notifications.
 	//

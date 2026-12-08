@@ -153,6 +153,9 @@ func (r *recorder) expectNone(t *testing.T) {
 func (r *recorder) AuthStatus(_ context.Context, p *acp.AuthStatusRequest) (*acp.AuthStatusResponse, error) {
 	return &acp.AuthStatusResponse{State: "not_required"}, r.record("auth/status", "request", p)
 }
+func (r *recorder) QuotaStatus(_ context.Context, p *acp.QuotaStatusRequest) (*acp.QuotaStatusResponse, error) {
+	return &acp.QuotaStatusResponse{Pools: []acp.QuotaPool{}}, r.record("quota/status", "request", p)
+}
 func (r *recorder) SessionNew(_ context.Context, p *acp.NewSessionRequest) (*acp.NewSessionResponse, error) {
 	return &acp.NewSessionResponse{SessionID: "session-1"}, r.record("session/new", "request", p)
 }
@@ -198,6 +201,9 @@ func (r *recorder) ProvidersDisable(_ context.Context, p *acp.DisableProviderReq
 func (r *recorder) AuthStatusUpdate(_ context.Context, p *acp.AuthStatusUpdateNotification) error {
 	return r.record("auth/status_update", "notification", p)
 }
+func (r *recorder) QuotaStatusUpdate(_ context.Context, p *acp.QuotaStatusUpdateNotification) error {
+	return r.record("quota/status_update", "notification", p)
+}
 func (r *recorder) SessionUpdate(_ context.Context, p *acp.SessionNotification) error {
 	return r.record("session/update", "notification", p)
 }
@@ -218,6 +224,7 @@ func (r *recorder) SessionCancel(_ context.Context, p *acp.CancelNotification) e
 // would silently go unused. Pin every test handler to its interface.
 var (
 	_ acp.AuthStatusHandler                 = (*recorder)(nil)
+	_ acp.QuotaStatusHandler                = (*recorder)(nil)
 	_ acp.SessionNewHandler                 = (*recorder)(nil)
 	_ acp.SessionArchiveHandler             = (*recorder)(nil)
 	_ acp.SessionUnarchiveHandler           = (*recorder)(nil)
@@ -232,6 +239,7 @@ var (
 	_ acp.ProvidersListHandler              = (*recorder)(nil)
 	_ acp.ProvidersDisableHandler           = (*recorder)(nil)
 	_ acp.AuthStatusUpdateHandler           = (*recorder)(nil)
+	_ acp.QuotaStatusUpdateHandler          = (*recorder)(nil)
 	_ acp.SessionUpdateHandler              = (*recorder)(nil)
 	_ acp.ElicitationCompleteHandler        = (*recorder)(nil)
 	_ acp.ProxySuccessorNotificationHandler = (*recorder)(nil)

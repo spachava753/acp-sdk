@@ -14,7 +14,7 @@ import (
 	"github.com/spachava753/acp-sdk/conformance/internal/acptest"
 )
 
-// Session info and compaction updates are patches: an omitted field is left
+// Session info, compaction and cursor updates are patches: an omitted field is left
 // unchanged, null clears it, and a value replaces it. Both omitted and null
 // are valid, so decoding must keep them apart for a client to apply the patch.
 
@@ -33,6 +33,11 @@ func TestPatchRoundTrips(t *testing.T) {
 		{"value", `"summary":[{"type":"text","text":"Retained context"}],"error":"Earlier failure","_meta":{"trace":"kept"}`},
 		{"empty_summary", `"summary":[]`},
 	}
+	cursor := []patch{
+		{"omitted", ``},
+		{"null", `"capabilities":null,"_meta":null`},
+		{"value", `"capabilities":{"fork":{}},"_meta":{"trace":"kept"}`},
+	}
 	for _, carrier := range []struct {
 		name    string
 		new     func() any
@@ -43,6 +48,8 @@ func TestPatchRoundTrips(t *testing.T) {
 		{"session_info_union", alloc[acp.SessionUpdate], `"sessionUpdate":"session_info_update"`, sessionInfo},
 		{"compaction", alloc[acp.CompactionUpdate], `"compactionId":"compact-1","status":"completed"`, compaction},
 		{"compaction_union", alloc[acp.SessionUpdate], `"sessionUpdate":"compaction_update","compactionId":"compact-1","status":"completed"`, compaction},
+		{"cursor", alloc[acp.CursorUpdate], `"cursorId":"cursor-1"`, cursor},
+		{"cursor_union", alloc[acp.SessionUpdate], `"sessionUpdate":"cursor_update","cursorId":"cursor-1"`, cursor},
 	} {
 		t.Run(carrier.name, func(t *testing.T) {
 			var cases []decodeCase
@@ -63,6 +70,8 @@ func TestPatchNullMarkers(t *testing.T) {
 	info.NullFields = []string{"title", "updatedAt"}
 	compaction := acp.CompactionUpdateSessionUpdate("compact-1", acp.CompactionStatusCompleted)
 	compaction.NullFields = []string{"summary", "error", "_meta"}
+	cursor := acp.CursorUpdateSessionUpdate("cursor-1")
+	cursor.NullFields = []string{"capabilities", "_meta"}
 	for _, tt := range []struct {
 		name   string
 		update acp.SessionUpdate
@@ -70,6 +79,7 @@ func TestPatchNullMarkers(t *testing.T) {
 	}{
 		{"session_info", info, `{"sessionUpdate":"session_info_update","title":null,"updatedAt":null}`},
 		{"compaction", compaction, `{"sessionUpdate":"compaction_update","compactionId":"compact-1","status":"completed","summary":null,"error":null,"_meta":null}`},
+		{"cursor", cursor, `{"sessionUpdate":"cursor_update","cursorId":"cursor-1","capabilities":null,"_meta":null}`},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			acptest.EqualMarshaled(t, tt.update, tt.want)

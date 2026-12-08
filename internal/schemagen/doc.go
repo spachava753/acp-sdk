@@ -100,6 +100,15 @@
 //   - allOf with exactly one entry, used as a wrapped $ref.
 //   - anyOf for JSON-RPC envelope unions and simple nullable fields.
 //   - oneOf for tagged object unions that can be flattened into one Go struct.
+//   - not on a fallback union branch, excluding the tags its siblings own.
+//     Decoders already route those tags to the siblings.
+//   - if/then on an object definition that only says "when optional property
+//     A is set, optional properties B... must be set too". Upstream does not
+//     enforce these sender rules when decoding, so generated decoders accept
+//     payloads that break them. Generation panics on any other if/then/else or
+//     dependentRequired/dependentSchemas (typegen/conditions.go).
+//
+// Value constraints such as minimum, minLength, and minItems are not enforced.
 //
 // Object field names are derived from JSON property names. JSON tags should omit
 // optional fields and keep required fields non-omitempty. The _meta property maps
