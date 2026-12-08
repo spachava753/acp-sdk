@@ -63,7 +63,8 @@ jobs:
 
       # Someone fixing a failed update pushes to the update branch. Rebuilding
       # it from main would discard their commits, so leave it to them while
-      # its pull request is open.
+      # its pull request is open. Committers count too, for amended bot
+      # commits. grep reads all input (no -q) so pipefail can't see SIGPIPE.
       - name: Check for manual commits
         id: manual
         if: steps.changes.outputs.changed == 'true'
@@ -80,7 +81,7 @@ jobs:
             --jq 'length')
           if [ "$open" != 0 ] &&
             git rev-parse --verify --quiet "$branch" > /dev/null &&
-            git log --format='%ae' "HEAD..$branch" | grep -qvxF "$BOT_EMAIL"; then
+            git log --format='%ae%n%ce' "HEAD..$branch" | grep -vxF "$BOT_EMAIL" > /dev/null; then
             echo "found=true" >> "$GITHUB_OUTPUT"
             echo "::warning::$UPDATE_BRANCH has commits from someone other than github-actions[bot], so it was not updated. Merge or close its pull request to resume automated updates."
           fi
