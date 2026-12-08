@@ -15,6 +15,7 @@ jobs:
     runs-on: ubuntu-latest
     env:
       UPDATE_BRANCH: automation/update-acp-schema
+      BOT_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
       GENERATED_PATHS: internal/schemagen/schema.json acp/*_gen.go
     steps:
       - name: Check out code
@@ -60,8 +61,32 @@ jobs:
             git status --short -- $GENERATED_PATHS
           fi
 
-      - name: Create or update pull request
+      # Someone fixing a failed update pushes to the update branch. Rebuilding
+      # it from main would discard their commits, so leave it to them while
+      # its pull request is open.
+      - name: Check for manual commits
+        id: manual
         if: steps.changes.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          branch="refs/remotes/origin/$UPDATE_BRANCH"
+          open=$(gh pr list \
+            --repo "$GITHUB_REPOSITORY" \
+            --head "$UPDATE_BRANCH" \
+            --base "main" \
+            --state "open" \
+            --json number \
+            --jq 'length')
+          if [ "$open" != 0 ] &&
+            git rev-parse --verify --quiet "$branch" > /dev/null &&
+            git log --format='%ae' "HEAD..$branch" | grep -qvxF "$BOT_EMAIL"; then
+            echo "found=true" >> "$GITHUB_OUTPUT"
+            echo "::warning::$UPDATE_BRANCH has commits from someone other than github-actions[bot], so it was not updated. Merge or close its pull request to resume automated updates."
+          fi
+
+      - name: Create or update pull request
+        if: steps.changes.outputs.changed == 'true' && steps.manual.outputs.found != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           VERIFIED: ${{ steps.generate.outcome == 'success' && steps.test.outcome == 'success' }}
@@ -71,7 +96,7 @@ jobs:
           body="$RUNNER_TEMP/pr-body.md"
 
           git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git config user.email "$BOT_EMAIL"
           git checkout -B "$branch"
           git add -A -- $GENERATED_PATHS
           git commit -m "acp: update generated schema"
@@ -90,7 +115,9 @@ jobs:
               echo "The full Test workflow is dispatched for the PR head after every automated update."
             else
               echo "> [!WARNING]"
-              echo "> Regenerating or testing the SDK against this schema failed, so this PR is a draft. It contains the new schema inputs and any code that was generated. Fix the generator on this branch, then mark the PR ready for review."
+              echo "> Regenerating or testing the SDK against this schema failed, so this PR is a draft. It contains the new schema inputs and any code that was generated. Fix the generator or tests on this branch, then mark the PR ready for review. Once the branch has a commit from someone other than github-actions[bot], the nightly job stops rewriting it."
+              echo
+              echo "GitHub holds pull request checks on commits pushed by github-actions[bot] for approval, so they show as \"action required\" here. The log below is from the nightly run; checks run normally once someone else pushes to this branch."
               echo
               echo '```'
               tail -n 80 "$RUNNER_TEMP/verify.log"
@@ -132,7 +159,7 @@ jobs:
           fi
 
       - name: Dispatch pull request checks
-        if: steps.changes.outputs.changed == 'true' && steps.generate.outcome == 'success' && steps.test.outcome == 'success'
+        if: steps.changes.outputs.changed == 'true' && steps.manual.outputs.found != 'true' && steps.generate.outcome == 'success' && steps.test.outcome == 'success'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
