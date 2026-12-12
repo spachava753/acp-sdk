@@ -1355,6 +1355,7 @@ type ClientSessionCapabilities struct {
 	Cursors           *SessionCursorsCapabilities       `json:"cursors,omitempty"`
 	Notices           *NoticeCapabilities               `json:"notices,omitempty"`
 	PromptSuggestions *PromptSuggestionsCapabilities    `json:"promptSuggestions,omitempty"`
+	Rewind            *SessionRewindCapabilities        `json:"rewind,omitempty"`
 }
 
 // UnmarshalJSON implements json.Unmarshaler.
@@ -1368,6 +1369,7 @@ func (c *ClientSessionCapabilities) UnmarshalJSON(data []byte) error {
 		Cursors           json.RawMessage `json:"cursors"`
 		Notices           json.RawMessage `json:"notices"`
 		PromptSuggestions json.RawMessage `json:"promptSuggestions"`
+		Rewind            json.RawMessage `json:"rewind"`
 		*alias
 	}{alias: &decoded}
 	if err := unmarshalJSON(data, &raw); err != nil {
@@ -1407,6 +1409,12 @@ func (c *ClientSessionCapabilities) UnmarshalJSON(data []byte) error {
 		var value *PromptSuggestionsCapabilities
 		if err := unmarshalJSON(raw.PromptSuggestions, &value); err == nil {
 			decoded.PromptSuggestions = value
+		}
+	}
+	if len(raw.Rewind) > 0 {
+		var value *SessionRewindCapabilities
+		if err := unmarshalJSON(raw.Rewind, &value); err == nil {
+			decoded.Rewind = value
 		}
 	}
 	*c = ClientSessionCapabilities(decoded)
@@ -3326,8 +3334,9 @@ const (
 //
 // See the [Session Cursors RFD](https://agentclientprotocol.com/rfds/session-cursors).
 type CursorCapabilities struct {
-	Meta Meta                    `json:"_meta,omitzero"`
-	Fork *CursorForkCapabilities `json:"fork,omitempty"`
+	Meta   Meta                      `json:"_meta,omitzero"`
+	Fork   *CursorForkCapabilities   `json:"fork,omitempty"`
+	Rewind *CursorRewindCapabilities `json:"rewind,omitempty"`
 }
 
 // UnmarshalJSON implements json.Unmarshaler.
@@ -3335,8 +3344,9 @@ func (c *CursorCapabilities) UnmarshalJSON(data []byte) error {
 	type alias CursorCapabilities
 	decoded := alias{}
 	raw := struct {
-		Meta json.RawMessage `json:"_meta"`
-		Fork json.RawMessage `json:"fork"`
+		Meta   json.RawMessage `json:"_meta"`
+		Fork   json.RawMessage `json:"fork"`
+		Rewind json.RawMessage `json:"rewind"`
 		*alias
 	}{alias: &decoded}
 	if err := unmarshalJSON(data, &raw); err != nil {
@@ -3352,6 +3362,12 @@ func (c *CursorCapabilities) UnmarshalJSON(data []byte) error {
 		var value *CursorForkCapabilities
 		if err := unmarshalJSON(raw.Fork, &value); err == nil {
 			decoded.Fork = value
+		}
+	}
+	if len(raw.Rewind) > 0 {
+		var value *CursorRewindCapabilities
+		if err := unmarshalJSON(raw.Rewind, &value); err == nil {
+			decoded.Rewind = value
 		}
 	}
 	*c = CursorCapabilities(decoded)
@@ -3469,6 +3485,40 @@ func (a *CursorMessageAnchor) UnmarshalJSON(data []byte) error {
 		}
 	}
 	*a = CursorMessageAnchor(decoded)
+	return nil
+}
+
+// CursorRewindCapabilities: **UNSTABLE**
+//
+// This capability is not part of the spec yet, and may be removed or changed at any point.
+//
+// Capability to rewind the session to a cursor with `session/rewind`.
+//
+// Supplying `{}` advertises support. An omitted or `null` `rewind` does not.
+// Agents MUST only advertise it to a Client that advertised the
+// `session.rewind` Client capability.
+type CursorRewindCapabilities struct {
+	Meta Meta `json:"_meta,omitzero"`
+}
+
+// UnmarshalJSON implements json.Unmarshaler.
+func (c *CursorRewindCapabilities) UnmarshalJSON(data []byte) error {
+	type alias CursorRewindCapabilities
+	decoded := alias{}
+	raw := struct {
+		Meta json.RawMessage `json:"_meta"`
+		*alias
+	}{alias: &decoded}
+	if err := unmarshalJSON(data, &raw); err != nil {
+		return err
+	}
+	if len(raw.Meta) > 0 {
+		var value Meta
+		if err := unmarshalJSON(raw.Meta, &value); err == nil {
+			decoded.Meta = value
+		}
+	}
+	*c = CursorRewindCapabilities(decoded)
 	return nil
 }
 
@@ -5025,6 +5075,13 @@ const (
 	//
 	// This capability is not part of the spec yet, and may be removed or changed at any point.
 	ErrorCodeQuotaExceeded ErrorCode = -32003
+	// ErrorCodeOverloaded: **Overloaded**: The receiver cannot handle the request now because it, or a service it depends on,
+	// is at capacity. A later attempt can succeed.
+	//
+	// **UNSTABLE**
+	//
+	// This capability is not part of the spec yet, and may be removed or changed at any point.
+	ErrorCodeOverloaded ErrorCode = -32004
 )
 
 // ErrorStopReason: Details of a failure that ended a child's foreground work.
@@ -5124,8 +5181,8 @@ func (c *FileSystemCapabilities) UnmarshalJSON(data []byte) error {
 //
 // Request parameters for forking an existing session.
 //
-// Creates a new session based on the context of an existing one, allowing
-// operations like generating summaries without affecting the original session's history.
+// Creates a new session from the history of an existing one. The source session
+// does not change.
 //
 // Only available if the Agent supports the `sessionCapabilities.fork` capability.
 type ForkSessionRequest struct {
@@ -5168,6 +5225,9 @@ func (r *ForkSessionRequest) UnmarshalJSON(data []byte) error {
 // This capability is not part of the spec yet, and may be removed or changed at any point.
 //
 // Response from forking an existing session.
+//
+// The new session is active once the Agent responds. The response carries none
+// of the copied history. A Client that shows it calls `session/load` for the new session.
 type ForkSessionResponse struct {
 	Meta          Meta                   `json:"_meta,omitzero"`
 	ConfigOptions *[]SessionConfigOption `json:"configOptions,omitempty"`
@@ -5817,8 +5877,8 @@ func (i *Implementation) UnmarshalJSON(data []byte) error {
 // `session/set_config_option`, an unknown `configId`, a `type` that does not match the
 // option, or a value that is not allowed is ignored instead of rejected.
 //
-// Clients only send `type: "boolean"` entries when they advertise
-// `sessionCapabilities.configOptions.boolean`.
+// Clients MUST NOT send `type: "boolean"` entries unless they advertised
+// `clientCapabilities.session.configOptions.boolean`.
 type InitialSessionConfigOption struct {
 	Type     InitialSessionConfigOptionType `json:"type,omitempty"`
 	Meta     Meta                           `json:"_meta,omitzero"`
@@ -9265,6 +9325,7 @@ type QuotaPool struct {
 	Meters      []QuotaMeter    `json:"meters"`
 	PoolID      QuotaPoolId     `json:"poolId"`
 	State       *QuotaPoolState `json:"state,omitempty"`
+	Url         *string         `json:"url,omitempty"`
 }
 
 // QuotaPoolId: **UNSTABLE**
@@ -9963,6 +10024,86 @@ func (r *ResumeSessionResponse) UnmarshalJSON(data []byte) error {
 		}
 	}
 	*r = ResumeSessionResponse(decoded)
+	return nil
+}
+
+// RewindSessionRequest: **UNSTABLE**
+//
+// This capability is not part of the spec yet, and may be removed or changed at any point.
+//
+// Request parameters for rewinding a session to a session cursor.
+//
+// The Agent removes the session's history after the cursor's position. The
+// session keeps its ID and the history before that position. A rewind starts
+// no work and does not restore files.
+//
+// If a `session/prompt` request is pending on the session, the Agent MUST cancel
+// that prompt turn as if `session/cancel` had been called, and then rewind. The
+// Agent MUST stop background work that the removed history started.
+//
+// The Agent MUST send a `session_rewound` update before it responds.
+//
+// This method has no Agent capability. An Agent that supports it advertises
+// `capabilities.rewind` on its cursors.
+//
+// See the [Session Rewind RFD](https://agentclientprotocol.com/rfds/session-rewind).
+type RewindSessionRequest struct {
+	Meta      Meta      `json:"_meta,omitzero"`
+	CursorID  CursorId  `json:"cursorId"`
+	SessionID SessionId `json:"sessionId"`
+}
+
+// UnmarshalJSON implements json.Unmarshaler.
+func (r *RewindSessionRequest) UnmarshalJSON(data []byte) error {
+	if err := requireJSONProperties(data, []string{"sessionId", "cursorId"}, []string{"cursorId", "sessionId"}); err != nil {
+		return err
+	}
+	type alias RewindSessionRequest
+	decoded := alias{}
+	raw := struct {
+		Meta json.RawMessage `json:"_meta"`
+		*alias
+	}{alias: &decoded}
+	if err := unmarshalJSON(data, &raw); err != nil {
+		return err
+	}
+	if len(raw.Meta) > 0 {
+		var value Meta
+		if err := unmarshalJSON(raw.Meta, &value); err == nil {
+			decoded.Meta = value
+		}
+	}
+	*r = RewindSessionRequest(decoded)
+	return nil
+}
+
+// RewindSessionResponse: **UNSTABLE**
+//
+// This capability is not part of the spec yet, and may be removed or changed at any point.
+//
+// Response from rewinding a session.
+type RewindSessionResponse struct {
+	Meta Meta `json:"_meta,omitzero"`
+}
+
+// UnmarshalJSON implements json.Unmarshaler.
+func (r *RewindSessionResponse) UnmarshalJSON(data []byte) error {
+	type alias RewindSessionResponse
+	decoded := alias{}
+	raw := struct {
+		Meta json.RawMessage `json:"_meta"`
+		*alias
+	}{alias: &decoded}
+	if err := unmarshalJSON(data, &raw); err != nil {
+		return err
+	}
+	if len(raw.Meta) > 0 {
+		var value Meta
+		if err := unmarshalJSON(raw.Meta, &value); err == nil {
+			decoded.Meta = value
+		}
+	}
+	*r = RewindSessionResponse(decoded)
 	return nil
 }
 
@@ -11259,8 +11400,8 @@ func (r *SessionOptionsRequest) UnmarshalJSON(data []byte) error {
 // The result is a snapshot. The options a session actually starts with are the ones in
 // the session setup response.
 //
-// Agents only return `type: "boolean"` options when the Client advertises
-// `sessionCapabilities.configOptions.boolean`.
+// Agents MUST NOT return `type: "boolean"` options unless the Client advertised
+// `clientCapabilities.session.configOptions.boolean`.
 type SessionOptionsResponse struct {
 	Meta          Meta                   `json:"_meta,omitzero"`
 	ConfigOptions *[]SessionConfigOption `json:"configOptions,omitempty"`
@@ -11373,6 +11514,79 @@ func (c *SessionResumeCapabilities) UnmarshalJSON(data []byte) error {
 		}
 	}
 	*c = SessionResumeCapabilities(decoded)
+	return nil
+}
+
+// SessionRewindCapabilities: **UNSTABLE**
+//
+// This capability is not part of the spec yet, and may be removed or changed at any point.
+//
+// Client support for `session_rewound` session updates.
+//
+// Supplying `{}` means the Client removes the rewound history when it receives
+// `session_rewound`. Agents MUST only send that update to a Client that
+// advertised this capability. They MUST also only advertise
+// `capabilities.rewind` on a cursor to such a Client. An Agent SHOULD NOT
+// rewind a session on its own when the Client did not advertise it.
+//
+// A Client that advertises it also advertises `session.cursors`.
+//
+// See the [Session Rewind RFD](https://agentclientprotocol.com/rfds/session-rewind).
+type SessionRewindCapabilities map[string]any
+
+// UnmarshalJSON preserves unstructured numbers as json.Number.
+func (c *SessionRewindCapabilities) UnmarshalJSON(data []byte) error {
+	type plain SessionRewindCapabilities
+	return unmarshalJSON(data, (*plain)(c))
+}
+
+// SessionRewound: **UNSTABLE**
+//
+// This capability is not part of the spec yet, and may be removed or changed at any point.
+//
+// Reports that the Agent rewound the session to a session cursor.
+//
+// The Agent MUST send this update for every rewind, on each connection where
+// the session is active and the Client advertised the `session.rewind` Client
+// capability. That covers a rewind the Client requested with `session/rewind`
+// and one the Agent started on its own. For a `session/rewind` request, the
+// Agent MUST send it before the response.
+//
+// A Client that receives it removes every entity after the cursor's position
+// from its copy of the session.
+// The Client also removes its own copy of every prompt after that position
+// that the Agent did not report.
+// The rewind invalidates the cursor that the update names and every cursor
+// anchored to a removed entity. The Agent sends no `cursor_update` for them.
+// After this update, the Agent MUST NOT send an update for a removed entity.
+//
+// See the [Session Rewind RFD](https://agentclientprotocol.com/rfds/session-rewind).
+type SessionRewound struct {
+	Meta     Meta     `json:"_meta,omitzero"`
+	CursorID CursorId `json:"cursorId"`
+}
+
+// UnmarshalJSON implements json.Unmarshaler.
+func (r *SessionRewound) UnmarshalJSON(data []byte) error {
+	if err := requireJSONProperties(data, []string{"cursorId"}, []string{"cursorId"}); err != nil {
+		return err
+	}
+	type alias SessionRewound
+	decoded := alias{}
+	raw := struct {
+		Meta json.RawMessage `json:"_meta"`
+		*alias
+	}{alias: &decoded}
+	if err := unmarshalJSON(data, &raw); err != nil {
+		return err
+	}
+	if len(raw.Meta) > 0 {
+		var value Meta
+		if err := unmarshalJSON(raw.Meta, &value); err == nil {
+			decoded.Meta = value
+		}
+	}
+	*r = SessionRewound(decoded)
 	return nil
 }
 
@@ -11609,14 +11823,11 @@ func (c *SessionSystemPromptOverrideCapabilities) UnmarshalJSON(data []byte) err
 	return nil
 }
 
-// SessionTitleCapabilities: **UNSTABLE**
+// SessionTitleCapabilities: Capabilities for the `session/set_title` method.
 //
-// This capability is not part of the spec yet, and may be removed or changed at any point.
+// Supplying `{}` means Clients can set session titles.
 //
-// Capabilities for Client-set session titles.
-//
-// Supplying `{}` means the agent supports `session/set_title`. Agents report titles
-// through `session/list` and `session_info_update` without this capability.
+// See protocol docs: [Checking support](https://agentclientprotocol.com/protocol/v1/draft/session-titles#checking-support)
 type SessionTitleCapabilities struct {
 	Meta Meta `json:"_meta,omitzero"`
 }
@@ -11714,6 +11925,7 @@ const (
 	SessionUpdateTypeCompactionSummaryChunk  SessionUpdateType = "compaction_summary_chunk"
 	SessionUpdateTypePromptSuggestionsUpdate SessionUpdateType = "prompt_suggestions_update"
 	SessionUpdateTypeCursorUpdate            SessionUpdateType = "cursor_update"
+	SessionUpdateTypeSessionRewound          SessionUpdateType = "session_rewound"
 	SessionUpdateTypeSubagentUpdate          SessionUpdateType = "subagent_update"
 	SessionUpdateTypeSessionMessage          SessionUpdateType = "session_message"
 	SessionUpdateTypeSessionMessageChunk     SessionUpdateType = "session_message_chunk"
@@ -11894,6 +12106,22 @@ func PromptSuggestionsUpdateSessionUpdate(suggestions []PromptSuggestion) Sessio
 func CursorUpdateSessionUpdate(cursorID CursorId) SessionUpdate {
 	return SessionUpdate{
 		SessionUpdate: SessionUpdateTypeCursorUpdate,
+		CursorID:      cursorID,
+	}
+}
+
+// SessionRewoundSessionUpdate creates an SessionUpdate variant: **UNSTABLE**
+//
+// This capability is not part of the spec yet, and may be removed or changed at any point.
+//
+// The Agent rewound the session to a session cursor. The Client removes
+// every entity after the cursor's position.
+//
+// Agents MUST only send this update when the Client advertised
+// the `session.rewind` Client capability.
+func SessionRewoundSessionUpdate(cursorID CursorId) SessionUpdate {
+	return SessionUpdate{
+		SessionUpdate: SessionUpdateTypeSessionRewound,
 		CursorID:      cursorID,
 	}
 }
@@ -12174,6 +12402,9 @@ func (u SessionUpdate) MarshalJSON() ([]byte, error) {
 		}
 		w.Suggestions = &Suggestions
 	case SessionUpdateTypeCursorUpdate:
+		CursorID := u.CursorID
+		w.CursorID = &CursorID
+	case SessionUpdateTypeSessionRewound:
 		CursorID := u.CursorID
 		w.CursorID = &CursorID
 	case SessionUpdateTypeSubagentUpdate:
@@ -13078,6 +13309,31 @@ func (u *SessionUpdate) UnmarshalJSON(data []byte) error {
 			}
 			return nil
 		}()
+	case "session_rewound":
+		err = func() error {
+			decoded = alias{}
+			if tagErr != nil {
+				return tagErr
+			}
+			decoded.SessionUpdate = tag
+			if err := requireJSONProperties(data, []string{"sessionUpdate", "cursorId"}, []string{"cursorId", "sessionUpdate"}); err != nil {
+				return err
+			}
+			if len(raw.Meta) > 0 {
+				var value Meta
+				if err := unmarshalJSON(raw.Meta, &value); err == nil {
+					decoded.Meta = value
+				}
+			}
+			if len(raw.CursorID) > 0 {
+				var value CursorId
+				if err := unmarshalJSON(raw.CursorID, &value); err != nil {
+					return err
+				}
+				decoded.CursorID = value
+			}
+			return nil
+		}()
 	case "subagent_update":
 		err = func() error {
 			decoded = alias{}
@@ -13630,19 +13886,17 @@ func (r *SetSessionModeResponse) UnmarshalJSON(data []byte) error {
 	return nil
 }
 
-// SetSessionTitleRequest: **UNSTABLE**
-//
-// This capability is not part of the spec yet, and may be removed or changed at any point.
-//
-// Request parameters for setting the title of a session.
+// SetSessionTitleRequest: Request parameters for setting the title of a session.
 //
 // Only available if the Agent supports the `sessionCapabilities.title` capability.
 //
-// The session does not need to be active on the connection. Any session the Agent would
-// return from `session/list` can be retitled. A session that does not exist gets `-32002`.
+// The session does not need to be active on the connection, so Clients can rename sessions
+// they found through `session/list`. A session that does not exist gets `-32002`.
 //
-// The Agent responds only after it has stored the title. After a successful response, the
-// Agent SHOULD NOT replace the title with one it generates automatically.
+// The Agent responds once it has stored the title. After that, the Agent SHOULD NOT
+// replace the title with one it generates.
+//
+// See protocol docs: [Setting a title](https://agentclientprotocol.com/protocol/v1/draft/session-titles#setting-a-title)
 type SetSessionTitleRequest struct {
 	Meta      Meta      `json:"_meta,omitzero"`
 	SessionID SessionId `json:"sessionId"`
@@ -13673,11 +13927,9 @@ func (r *SetSessionTitleRequest) UnmarshalJSON(data []byte) error {
 	return nil
 }
 
-// SetSessionTitleResponse: **UNSTABLE**
+// SetSessionTitleResponse: Response from setting the title of a session.
 //
-// This capability is not part of the spec yet, and may be removed or changed at any point.
-//
-// Response from setting the title of a session.
+// See protocol docs: [Setting a title](https://agentclientprotocol.com/protocol/v1/draft/session-titles#setting-a-title)
 type SetSessionTitleResponse struct {
 	Meta  Meta   `json:"_meta,omitzero"`
 	Title string `json:"title"`
@@ -16084,6 +16336,7 @@ func (p *QuotaPool) UnmarshalJSON(data []byte) error {
 		Label       json.RawMessage `json:"label"`
 		Meters      json.RawMessage `json:"meters"`
 		State       json.RawMessage `json:"state"`
+		Url         json.RawMessage `json:"url"`
 		*alias
 	}{alias: &decoded}
 	if err := unmarshalJSON(data, &raw); err != nil {
@@ -16123,6 +16376,12 @@ func (p *QuotaPool) UnmarshalJSON(data []byte) error {
 		var value *QuotaPoolState
 		if err := unmarshalJSON(raw.State, &value); err == nil {
 			decoded.State = value
+		}
+	}
+	if len(raw.Url) > 0 {
+		var value *string
+		if err := unmarshalJSON(raw.Url, &value); err == nil {
+			decoded.Url = value
 		}
 	}
 	*p = QuotaPool(decoded)

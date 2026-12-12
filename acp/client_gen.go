@@ -182,15 +182,16 @@ func (c *Client) SessionDelete(ctx context.Context, params *DeleteSessionRequest
 //
 // Forks an existing session to create a new independent session.
 //
-// This method is only available if the agent advertises the `sessionCapabilities.fork` capability.
+// This method is only available if the Agent advertises the `sessionCapabilities.fork` capability.
 //
-// The agent should create a new session with the same conversation context as the
-// original, allowing operations like generating summaries without affecting the
-// original session's history.
+// The new session's history is the source session's history before the fork
+// point. The source session does not change.
 //
-// As with `session/new`, the forked session is active once the agent responds,
+// As with `session/new`, the forked session is active once the Agent responds,
 // set up with the request's `cwd`, `additionalDirectories`, and `mcpServers`.
-// The client can prompt it without calling `session/load` or `session/resume` first.
+// The Client can prompt it without calling `session/load` or `session/resume` first.
+// The response carries none of the copied history. A Client that shows it calls
+// `session/load` for the new session.
 func (c *Client) SessionFork(ctx context.Context, params *ForkSessionRequest) (*ForkSessionResponse, error) {
 	return call[ForkSessionResponse](ctx, c.rpc.conn, MethodSessionFork, params)
 }
@@ -270,6 +271,22 @@ func (c *Client) SessionResume(ctx context.Context, params *ResumeSessionRequest
 	return call[ResumeSessionResponse](ctx, c.rpc.conn, MethodSessionResume, params)
 }
 
+// SessionRewind: **UNSTABLE**
+//
+// This capability is not part of the spec yet, and may be removed or changed at any point.
+//
+// Rewinds a session to a session cursor.
+//
+// The Agent removes the session's history after the cursor's position. The
+// session keeps its ID, and the next prompt continues from the history that
+// remains.
+//
+// This method has no Agent capability. The Client MUST only send it with a
+// cursor that currently advertises `capabilities.rewind`.
+func (c *Client) SessionRewind(ctx context.Context, params *RewindSessionRequest) (*RewindSessionResponse, error) {
+	return call[RewindSessionResponse](ctx, c.rpc.conn, MethodSessionRewind, params)
+}
+
 // SessionSetConfigOption: Sets the current value for a session configuration option.
 func (c *Client) SessionSetConfigOption(ctx context.Context, params *SetSessionConfigOptionRequest) (*SetSessionConfigOptionResponse, error) {
 	return call[SetSessionConfigOptionResponse](ctx, c.rpc.conn, MethodSessionSetConfigOption, params)
@@ -292,16 +309,12 @@ func (c *Client) SessionSetMode(ctx context.Context, params *SetSessionModeReque
 	return call[SetSessionModeResponse](ctx, c.rpc.conn, MethodSessionSetMode, params)
 }
 
-// SessionSetTitle: **UNSTABLE**
+// SessionSetTitle: Sets the title of a session.
 //
-// This capability is not part of the spec yet, and may be removed or changed at any point.
+// This method is only available if the Agent advertises the `sessionCapabilities.title` capability.
 //
-// Sets the title of a session.
-//
-// This method is only available if the agent advertises the `sessionCapabilities.title` capability.
-//
-// The session does not need to be active on the connection. The agent stores the
-// title and returns the stored title, which may be normalized.
+// The session does not need to be active on the connection. The Agent stores the title
+// and returns the title it stored, which can differ from the requested one.
 func (c *Client) SessionSetTitle(ctx context.Context, params *SetSessionTitleRequest) (*SetSessionTitleResponse, error) {
 	return call[SetSessionTitleResponse](ctx, c.rpc.conn, MethodSessionSetTitle, params)
 }

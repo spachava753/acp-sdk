@@ -484,6 +484,19 @@ func handleAgentRequest(ctx context.Context, handler any, req *jsonrpc.Request) 
 			return nil, err
 		}
 		return rpcResult(h.SessionResume(ctx, params))
+	case MethodSessionRewind:
+		if !req.IsCall() {
+			return nil, nil
+		}
+		h, ok := handler.(SessionRewindHandler)
+		if !ok {
+			return nil, methodNotFound(req.Method)
+		}
+		params, err := decodeProtocolParams[RewindSessionRequest](req)
+		if err != nil {
+			return nil, err
+		}
+		return rpcResult(h.SessionRewind(ctx, params))
 	case MethodSessionSetConfigOption:
 		if !req.IsCall() {
 			return nil, nil
