@@ -163,15 +163,16 @@ const (
 	//
 	// Forks an existing session to create a new independent session.
 	//
-	// This method is only available if the agent advertises the `sessionCapabilities.fork` capability.
+	// This method is only available if the Agent advertises the `sessionCapabilities.fork` capability.
 	//
-	// The agent should create a new session with the same conversation context as the
-	// original, allowing operations like generating summaries without affecting the
-	// original session's history.
+	// The new session's history is the source session's history before the fork
+	// point. The source session does not change.
 	//
-	// As with `session/new`, the forked session is active once the agent responds,
+	// As with `session/new`, the forked session is active once the Agent responds,
 	// set up with the request's `cwd`, `additionalDirectories`, and `mcpServers`.
-	// The client can prompt it without calling `session/load` or `session/resume` first.
+	// The Client can prompt it without calling `session/load` or `session/resume` first.
+	// The response carries none of the copied history. A Client that shows it calls
+	// `session/load` for the new session.
 	MethodSessionFork = "session/fork"
 	// MethodSessionList: Lists existing sessions known to the agent.
 	//
@@ -203,13 +204,9 @@ const (
 	//
 	// See protocol docs: [Session Setup](https://agentclientprotocol.com/protocol/v1/draft/session-setup)
 	MethodSessionNew = "session/new"
-	// MethodSessionOptions: **UNSTABLE**
+	// MethodSessionOptions: Returns the config options a session would start with, without creating or resuming a session.
 	//
-	// This capability is not part of the spec yet, and may be removed or changed at any point.
-	//
-	// Returns the config options a session would start with, without creating or resuming a session.
-	//
-	// This method is only available if the agent advertises the `sessionCapabilities.options` capability.
+	// This method is only available if the Agent advertises the `sessionCapabilities.options` capability.
 	MethodSessionOptions = "session/options"
 	// MethodSessionPrompt: Processes a user prompt within a session.
 	//
@@ -257,16 +254,12 @@ const (
 	//
 	// See protocol docs: [Session Modes](https://agentclientprotocol.com/protocol/v1/draft/session-modes)
 	MethodSessionSetMode = "session/set_mode"
-	// MethodSessionSetTitle: **UNSTABLE**
+	// MethodSessionSetTitle: Sets the title of a session.
 	//
-	// This capability is not part of the spec yet, and may be removed or changed at any point.
+	// This method is only available if the Agent advertises the `sessionCapabilities.title` capability.
 	//
-	// Sets the title of a session.
-	//
-	// This method is only available if the agent advertises the `sessionCapabilities.title` capability.
-	//
-	// The session does not need to be active on the connection. The agent stores the
-	// title and returns the stored title, which may be normalized.
+	// The session does not need to be active on the connection. The Agent stores the title
+	// and returns the title it stored, which can differ from the requested one.
 	MethodSessionSetTitle = "session/set_title"
 	// MethodSessionStatus: **UNSTABLE**
 	//
@@ -609,15 +602,16 @@ type SessionForkHandler interface {
 	//
 	// Forks an existing session to create a new independent session.
 	//
-	// This method is only available if the agent advertises the `sessionCapabilities.fork` capability.
+	// This method is only available if the Agent advertises the `sessionCapabilities.fork` capability.
 	//
-	// The agent should create a new session with the same conversation context as the
-	// original, allowing operations like generating summaries without affecting the
-	// original session's history.
+	// The new session's history is the source session's history before the fork
+	// point. The source session does not change.
 	//
-	// As with `session/new`, the forked session is active once the agent responds,
+	// As with `session/new`, the forked session is active once the Agent responds,
 	// set up with the request's `cwd`, `additionalDirectories`, and `mcpServers`.
-	// The client can prompt it without calling `session/load` or `session/resume` first.
+	// The Client can prompt it without calling `session/load` or `session/resume` first.
+	// The response carries none of the copied history. A Client that shows it calls
+	// `session/load` for the new session.
 	SessionFork(context.Context, *ForkSessionRequest) (*ForkSessionResponse, error)
 }
 
@@ -665,13 +659,9 @@ type SessionNewHandler interface {
 
 // SessionOptionsHandler handles session/options requests.
 type SessionOptionsHandler interface {
-	// SessionOptions: **UNSTABLE**
+	// SessionOptions: Returns the config options a session would start with, without creating or resuming a session.
 	//
-	// This capability is not part of the spec yet, and may be removed or changed at any point.
-	//
-	// Returns the config options a session would start with, without creating or resuming a session.
-	//
-	// This method is only available if the agent advertises the `sessionCapabilities.options` capability.
+	// This method is only available if the Agent advertises the `sessionCapabilities.options` capability.
 	SessionOptions(context.Context, *SessionOptionsRequest) (*SessionOptionsResponse, error)
 }
 
@@ -743,16 +733,12 @@ type SessionSetModeHandler interface {
 
 // SessionSetTitleHandler handles session/set_title requests.
 type SessionSetTitleHandler interface {
-	// SessionSetTitle: **UNSTABLE**
+	// SessionSetTitle: Sets the title of a session.
 	//
-	// This capability is not part of the spec yet, and may be removed or changed at any point.
+	// This method is only available if the Agent advertises the `sessionCapabilities.title` capability.
 	//
-	// Sets the title of a session.
-	//
-	// This method is only available if the agent advertises the `sessionCapabilities.title` capability.
-	//
-	// The session does not need to be active on the connection. The agent stores the
-	// title and returns the stored title, which may be normalized.
+	// The session does not need to be active on the connection. The Agent stores the title
+	// and returns the title it stored, which can differ from the requested one.
 	SessionSetTitle(context.Context, *SetSessionTitleRequest) (*SetSessionTitleResponse, error)
 }
 
