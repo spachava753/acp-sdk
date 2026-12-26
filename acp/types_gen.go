@@ -857,13 +857,17 @@ func (r *AuthStatusResponse) UnmarshalJSON(data []byte) error {
 
 // AuthStatusUpdateNotification: Notification the Agent sends when its authentication status changes.
 //
-// Carries the same fields as the `auth/status` response. Each notification is a
-// complete snapshot that replaces the status the Client holds. It applies to the
-// whole connection, not to one session.
+// Each notification has the same fields as an `auth/status` result. It is a
+// complete snapshot that replaces the status the Client holds for the
+// whole connection.
 //
-// Agents that advertise the `auth.status` capability MAY send it at any time after
-// `initialize`, and SHOULD only send it when the reported status differs from the
-// last one sent on the connection.
+// Agents that advertise `auth.status` MAY send `auth/status_update` at any
+// time after `initialize`.
+//
+// After the first snapshot, the Agent SHOULD send an update only if the new
+// snapshot differs from the previous one. The previous snapshot is the
+// `auth/status` result or `auth/status_update` notification the Agent sent
+// most recently on the same connection.
 //
 // See protocol docs: [Status updates](https://agentclientprotocol.com/protocol/v1/draft/authentication#status-updates)
 type AuthStatusUpdateNotification struct {
@@ -1355,6 +1359,7 @@ type ClientSessionCapabilities struct {
 	Cursors           *SessionCursorsCapabilities       `json:"cursors,omitempty"`
 	Notices           *NoticeCapabilities               `json:"notices,omitempty"`
 	PromptSuggestions *PromptSuggestionsCapabilities    `json:"promptSuggestions,omitempty"`
+	TokenUsage        *TokenUsageCapabilities           `json:"tokenUsage,omitempty"`
 }
 
 // UnmarshalJSON implements json.Unmarshaler.
@@ -1368,6 +1373,7 @@ func (c *ClientSessionCapabilities) UnmarshalJSON(data []byte) error {
 		Cursors           json.RawMessage `json:"cursors"`
 		Notices           json.RawMessage `json:"notices"`
 		PromptSuggestions json.RawMessage `json:"promptSuggestions"`
+		TokenUsage        json.RawMessage `json:"tokenUsage"`
 		*alias
 	}{alias: &decoded}
 	if err := unmarshalJSON(data, &raw); err != nil {
@@ -1407,6 +1413,12 @@ func (c *ClientSessionCapabilities) UnmarshalJSON(data []byte) error {
 		var value *PromptSuggestionsCapabilities
 		if err := unmarshalJSON(raw.PromptSuggestions, &value); err == nil {
 			decoded.PromptSuggestions = value
+		}
+	}
+	if len(raw.TokenUsage) > 0 {
+		var value *TokenUsageCapabilities
+		if err := unmarshalJSON(raw.TokenUsage, &value); err == nil {
+			decoded.TokenUsage = value
 		}
 	}
 	*c = ClientSessionCapabilities(decoded)
@@ -2848,6 +2860,102 @@ func (r *CreateTerminalResponse) UnmarshalJSON(data []byte) error {
 		}
 	}
 	*r = CreateTerminalResponse(decoded)
+	return nil
+}
+
+// CumulativeUsage: **UNSTABLE**
+//
+// This capability is not part of the spec yet, and may be removed or changed at any point.
+//
+// The running total of tokens for a session and its subagents.
+//
+// It has the same token count fields as `Usage`. The optional `models` list splits
+// the total by model.
+//
+// The total covers the model calls that the Agent knows of for the session and its
+// subagents, counted from a point the Agent chooses. Agents MUST NOT include sessions
+// other than this session and its subagents. A value lower than the previous one
+// means the Agent reset its total.
+//
+// Each value replaces the previous one as a whole. Clients MUST NOT add up successive
+// values, add `token_usage` values to them, or add a child session's value to an
+// ancestor's, which already includes it.
+//
+// See the [Token Usage RFD](https://agentclientprotocol.com/rfds/token-usage).
+type CumulativeUsage struct {
+	Meta              Meta          `json:"_meta,omitzero"`
+	CachedReadTokens  *uint64       `json:"cachedReadTokens,omitempty"`
+	CachedWriteTokens *uint64       `json:"cachedWriteTokens,omitempty"`
+	InputTokens       *uint64       `json:"inputTokens,omitempty"`
+	Models            *[]ModelUsage `json:"models,omitempty"`
+	OutputTokens      *uint64       `json:"outputTokens,omitempty"`
+	ThoughtTokens     *uint64       `json:"thoughtTokens,omitempty"`
+	TotalTokens       uint64        `json:"totalTokens"`
+}
+
+// UnmarshalJSON implements json.Unmarshaler.
+func (u *CumulativeUsage) UnmarshalJSON(data []byte) error {
+	if err := requireJSONProperties(data, []string{"totalTokens"}, []string{"totalTokens"}); err != nil {
+		return err
+	}
+	type alias CumulativeUsage
+	decoded := alias{}
+	raw := struct {
+		Meta              json.RawMessage `json:"_meta"`
+		CachedReadTokens  json.RawMessage `json:"cachedReadTokens"`
+		CachedWriteTokens json.RawMessage `json:"cachedWriteTokens"`
+		InputTokens       json.RawMessage `json:"inputTokens"`
+		Models            json.RawMessage `json:"models"`
+		OutputTokens      json.RawMessage `json:"outputTokens"`
+		ThoughtTokens     json.RawMessage `json:"thoughtTokens"`
+		*alias
+	}{alias: &decoded}
+	if err := unmarshalJSON(data, &raw); err != nil {
+		return err
+	}
+	if len(raw.Meta) > 0 {
+		var value Meta
+		if err := unmarshalJSON(raw.Meta, &value); err == nil {
+			decoded.Meta = value
+		}
+	}
+	if len(raw.CachedReadTokens) > 0 {
+		var value *uint64
+		if err := unmarshalJSON(raw.CachedReadTokens, &value); err == nil {
+			decoded.CachedReadTokens = value
+		}
+	}
+	if len(raw.CachedWriteTokens) > 0 {
+		var value *uint64
+		if err := unmarshalJSON(raw.CachedWriteTokens, &value); err == nil {
+			decoded.CachedWriteTokens = value
+		}
+	}
+	if len(raw.InputTokens) > 0 {
+		var value *uint64
+		if err := unmarshalJSON(raw.InputTokens, &value); err == nil {
+			decoded.InputTokens = value
+		}
+	}
+	if len(raw.Models) > 0 {
+		var value *[]ModelUsage
+		if err := unmarshalJSON(raw.Models, &value); err == nil {
+			decoded.Models = value
+		}
+	}
+	if len(raw.OutputTokens) > 0 {
+		var value *uint64
+		if err := unmarshalJSON(raw.OutputTokens, &value); err == nil {
+			decoded.OutputTokens = value
+		}
+	}
+	if len(raw.ThoughtTokens) > 0 {
+		var value *uint64
+		if err := unmarshalJSON(raw.ThoughtTokens, &value); err == nil {
+			decoded.ThoughtTokens = value
+		}
+	}
+	*u = CumulativeUsage(decoded)
 	return nil
 }
 
@@ -5019,12 +5127,19 @@ const (
 	ErrorCodeAuthenticationRequired ErrorCode = -32000
 	// ErrorCodeResourceNotFound: **Resource not found**: A given resource, such as a session or file, was not found.
 	ErrorCodeResourceNotFound ErrorCode = -32002
-	// ErrorCodeQuotaExceeded: **Quota exceeded**: A quota limit was reached. The error data is a [`QuotaExceededErrorData`].
+	// ErrorCodeQuotaExceeded: **Quota exceeded**: A quota limit was reached. Its `data` can carry `poolId`, `meterId`, and `resetsAt`.
 	//
 	// **UNSTABLE**
 	//
 	// This capability is not part of the spec yet, and may be removed or changed at any point.
 	ErrorCodeQuotaExceeded ErrorCode = -32003
+	// ErrorCodeOverloaded: **Overloaded**: The receiver cannot handle the request now because it, or a service it depends on,
+	// is at capacity. A later attempt can succeed.
+	//
+	// **UNSTABLE**
+	//
+	// This capability is not part of the spec yet, and may be removed or changed at any point.
+	ErrorCodeOverloaded ErrorCode = -32004
 )
 
 // ErrorStopReason: Details of a failure that ended a child's foreground work.
@@ -5122,12 +5237,15 @@ func (c *FileSystemCapabilities) UnmarshalJSON(data []byte) error {
 //
 // This capability is not part of the spec yet, and may be removed or changed at any point.
 //
-// Request parameters for forking an existing session.
+// Parameters for [forking a session](https://agentclientprotocol.com/protocol/v1/draft/session-fork)
+// with an Agent that advertises `sessionCapabilities.fork`.
 //
-// Creates a new session based on the context of an existing one, allowing
-// operations like generating summaries without affecting the original session's history.
+// The new session starts with all of the source session's history before the
+// fork point and nothing after it.
 //
-// Only available if the Agent supports the `sessionCapabilities.fork` capability.
+// Forking leaves the source session and its cursors unchanged. The new
+// session does not inherit those cursors. If the same `cursorId` appears
+// in both sessions, it identifies a separate cursor in each.
 type ForkSessionRequest struct {
 	Meta                  Meta                         `json:"_meta,omitzero"`
 	AdditionalDirectories []string                     `json:"additionalDirectories,omitempty"`
@@ -5167,7 +5285,11 @@ func (r *ForkSessionRequest) UnmarshalJSON(data []byte) error {
 //
 // This capability is not part of the spec yet, and may be removed or changed at any point.
 //
-// Response from forking an existing session.
+// Result of `session/fork`. The new session is active on this connection.
+//
+// The response does not include the copied history. If the Agent supports
+// `loadSession`, the Client can call `session/load` with the new session's ID
+// to replay that history.
 type ForkSessionResponse struct {
 	Meta          Meta                   `json:"_meta,omitzero"`
 	ConfigOptions *[]SessionConfigOption `json:"configOptions,omitempty"`
@@ -5261,7 +5383,6 @@ type IdleStateUpdate struct {
 	StopReason IdleStateUpdateType `json:"stopReason,omitempty"`
 	Meta       Meta                `json:"_meta,omitzero"`
 	Error      *Error              `json:"error,omitempty"`
-	Usage      *Usage              `json:"usage,omitempty"`
 	// ExtraFields retains extension properties explicitly permitted by the schema.
 	// Known properties take precedence when encoding.
 	ExtraFields map[string]json.RawMessage `json:"-"`
@@ -5354,7 +5475,7 @@ func (u IdleStateUpdate) MarshalJSON() ([]byte, error) {
 	case "error":
 		return json.Marshal(alias(u))
 	default:
-		return marshalJSONWithExtraFields(alias(u), u.ExtraFields, []string{"_meta", "stopReason", "usage"})
+		return marshalJSONWithExtraFields(alias(u), u.ExtraFields, []string{"_meta", "stopReason"})
 	}
 }
 
@@ -5366,7 +5487,6 @@ func (u *IdleStateUpdate) UnmarshalJSON(data []byte) error {
 		StopReason json.RawMessage `json:"stopReason"`
 		Meta       json.RawMessage `json:"_meta"`
 		Error      json.RawMessage `json:"error"`
-		Usage      json.RawMessage `json:"usage"`
 	}
 	if err := unmarshalJSON(data, &raw); err != nil {
 		return err
@@ -5394,12 +5514,6 @@ func (u *IdleStateUpdate) UnmarshalJSON(data []byte) error {
 					decoded.Meta = value
 				}
 			}
-			if len(raw.Usage) > 0 {
-				var value *Usage
-				if err := unmarshalJSON(raw.Usage, &value); err == nil {
-					decoded.Usage = value
-				}
-			}
 			return nil
 		}()
 		if err != nil {
@@ -5413,12 +5527,6 @@ func (u *IdleStateUpdate) UnmarshalJSON(data []byte) error {
 					var value Meta
 					if err := unmarshalJSON(raw.Meta, &value); err == nil {
 						decoded.Meta = value
-					}
-				}
-				if len(raw.Usage) > 0 {
-					var value *Usage
-					if err := unmarshalJSON(raw.Usage, &value); err == nil {
-						decoded.Usage = value
 					}
 				}
 				return nil
@@ -5440,12 +5548,6 @@ func (u *IdleStateUpdate) UnmarshalJSON(data []byte) error {
 					decoded.Meta = value
 				}
 			}
-			if len(raw.Usage) > 0 {
-				var value *Usage
-				if err := unmarshalJSON(raw.Usage, &value); err == nil {
-					decoded.Usage = value
-				}
-			}
 			return nil
 		}()
 		if err != nil {
@@ -5459,12 +5561,6 @@ func (u *IdleStateUpdate) UnmarshalJSON(data []byte) error {
 					var value Meta
 					if err := unmarshalJSON(raw.Meta, &value); err == nil {
 						decoded.Meta = value
-					}
-				}
-				if len(raw.Usage) > 0 {
-					var value *Usage
-					if err := unmarshalJSON(raw.Usage, &value); err == nil {
-						decoded.Usage = value
 					}
 				}
 				return nil
@@ -5486,12 +5582,6 @@ func (u *IdleStateUpdate) UnmarshalJSON(data []byte) error {
 					decoded.Meta = value
 				}
 			}
-			if len(raw.Usage) > 0 {
-				var value *Usage
-				if err := unmarshalJSON(raw.Usage, &value); err == nil {
-					decoded.Usage = value
-				}
-			}
 			return nil
 		}()
 		if err != nil {
@@ -5505,12 +5595,6 @@ func (u *IdleStateUpdate) UnmarshalJSON(data []byte) error {
 					var value Meta
 					if err := unmarshalJSON(raw.Meta, &value); err == nil {
 						decoded.Meta = value
-					}
-				}
-				if len(raw.Usage) > 0 {
-					var value *Usage
-					if err := unmarshalJSON(raw.Usage, &value); err == nil {
-						decoded.Usage = value
 					}
 				}
 				return nil
@@ -5532,12 +5616,6 @@ func (u *IdleStateUpdate) UnmarshalJSON(data []byte) error {
 					decoded.Meta = value
 				}
 			}
-			if len(raw.Usage) > 0 {
-				var value *Usage
-				if err := unmarshalJSON(raw.Usage, &value); err == nil {
-					decoded.Usage = value
-				}
-			}
 			return nil
 		}()
 		if err != nil {
@@ -5551,12 +5629,6 @@ func (u *IdleStateUpdate) UnmarshalJSON(data []byte) error {
 					var value Meta
 					if err := unmarshalJSON(raw.Meta, &value); err == nil {
 						decoded.Meta = value
-					}
-				}
-				if len(raw.Usage) > 0 {
-					var value *Usage
-					if err := unmarshalJSON(raw.Usage, &value); err == nil {
-						decoded.Usage = value
 					}
 				}
 				return nil
@@ -5578,12 +5650,6 @@ func (u *IdleStateUpdate) UnmarshalJSON(data []byte) error {
 					decoded.Meta = value
 				}
 			}
-			if len(raw.Usage) > 0 {
-				var value *Usage
-				if err := unmarshalJSON(raw.Usage, &value); err == nil {
-					decoded.Usage = value
-				}
-			}
 			return nil
 		}()
 		if err != nil {
@@ -5597,12 +5663,6 @@ func (u *IdleStateUpdate) UnmarshalJSON(data []byte) error {
 					var value Meta
 					if err := unmarshalJSON(raw.Meta, &value); err == nil {
 						decoded.Meta = value
-					}
-				}
-				if len(raw.Usage) > 0 {
-					var value *Usage
-					if err := unmarshalJSON(raw.Usage, &value); err == nil {
-						decoded.Usage = value
 					}
 				}
 				return nil
@@ -5630,12 +5690,6 @@ func (u *IdleStateUpdate) UnmarshalJSON(data []byte) error {
 					decoded.Error = value
 				}
 			}
-			if len(raw.Usage) > 0 {
-				var value *Usage
-				if err := unmarshalJSON(raw.Usage, &value); err == nil {
-					decoded.Usage = value
-				}
-			}
 			return nil
 		}()
 		if err != nil {
@@ -5649,12 +5703,6 @@ func (u *IdleStateUpdate) UnmarshalJSON(data []byte) error {
 					var value Meta
 					if err := unmarshalJSON(raw.Meta, &value); err == nil {
 						decoded.Meta = value
-					}
-				}
-				if len(raw.Usage) > 0 {
-					var value *Usage
-					if err := unmarshalJSON(raw.Usage, &value); err == nil {
-						decoded.Usage = value
 					}
 				}
 				return nil
@@ -5676,13 +5724,7 @@ func (u *IdleStateUpdate) UnmarshalJSON(data []byte) error {
 					decoded.Meta = value
 				}
 			}
-			if len(raw.Usage) > 0 {
-				var value *Usage
-				if err := unmarshalJSON(raw.Usage, &value); err == nil {
-					decoded.Usage = value
-				}
-			}
-			extra, err := captureJSONExtraFields(data, []string{"_meta", "stopReason", "usage"})
+			extra, err := captureJSONExtraFields(data, []string{"_meta", "stopReason"})
 			if err != nil {
 				return err
 			}
@@ -5700,12 +5742,6 @@ func (u *IdleStateUpdate) UnmarshalJSON(data []byte) error {
 					var value Meta
 					if err := unmarshalJSON(raw.Meta, &value); err == nil {
 						decoded.Meta = value
-					}
-				}
-				if len(raw.Usage) > 0 {
-					var value *Usage
-					if err := unmarshalJSON(raw.Usage, &value); err == nil {
-						decoded.Usage = value
 					}
 				}
 				return nil
@@ -5807,18 +5843,17 @@ func (i *Implementation) UnmarshalJSON(data []byte) error {
 	return nil
 }
 
-// InitialSessionConfigOption: **UNSTABLE**
+// InitialSessionConfigOption: An initial value for a config option, sent in `configOptions` on a session setup request.
 //
-// This capability is not part of the spec yet, and may be removed or changed at any point.
+// An entry has the parameters of `session/set_config_option` without `sessionId`. The Agent
+// MUST ignore an entry with an unknown `configId`, a `type` that does not match the option,
+// or a value that is not allowed. Unlike `session/set_config_option`, it does not reject the
+// request.
 //
-// An initial value for a config option, sent on session setup requests.
+// Clients MUST NOT send `type: "boolean"` entries unless they advertised
+// `clientCapabilities.session.configOptions.boolean`.
 //
-// Same shape as `session/set_config_option` without `sessionId`. Unlike
-// `session/set_config_option`, an unknown `configId`, a `type` that does not match the
-// option, or a value that is not allowed is ignored instead of rejected.
-//
-// Clients only send `type: "boolean"` entries when they advertise
-// `sessionCapabilities.configOptions.boolean`.
+// See protocol docs: [Initial values](https://agentclientprotocol.com/protocol/v1/draft/session-config-options#initial-values)
 type InitialSessionConfigOption struct {
 	Type     InitialSessionConfigOptionType `json:"type,omitempty"`
 	Meta     Meta                           `json:"_meta,omitzero"`
@@ -7449,6 +7484,43 @@ func (r *MessageMcpResponse) UnmarshalJSON(data []byte) error {
 	return nil
 }
 
+// ModelUsage: **UNSTABLE**
+//
+// This capability is not part of the spec yet, and may be removed or changed at any point.
+//
+// One model's part of the running total in `cumulativeUsage`.
+//
+// See the [Token Usage RFD](https://agentclientprotocol.com/rfds/token-usage).
+type ModelUsage struct {
+	Meta  Meta   `json:"_meta,omitzero"`
+	Model string `json:"model"`
+	Usage Usage  `json:"usage"`
+}
+
+// UnmarshalJSON implements json.Unmarshaler.
+func (u *ModelUsage) UnmarshalJSON(data []byte) error {
+	if err := requireJSONProperties(data, []string{"model", "usage"}, []string{"model", "usage"}); err != nil {
+		return err
+	}
+	type alias ModelUsage
+	decoded := alias{}
+	raw := struct {
+		Meta json.RawMessage `json:"_meta"`
+		*alias
+	}{alias: &decoded}
+	if err := unmarshalJSON(data, &raw); err != nil {
+		return err
+	}
+	if len(raw.Meta) > 0 {
+		var value Meta
+		if err := unmarshalJSON(raw.Meta, &value); err == nil {
+			decoded.Meta = value
+		}
+	}
+	*u = ModelUsage(decoded)
+	return nil
+}
+
 // MultiSelectItems: Items for a multi-select (array) property schema.
 type MultiSelectItems struct {
 	Type  MultiSelectItemsType `json:"type,omitempty"`
@@ -8593,7 +8665,6 @@ func (r *PromptRequest) UnmarshalJSON(data []byte) error {
 type PromptResponse struct {
 	Meta       Meta       `json:"_meta,omitzero"`
 	StopReason StopReason `json:"stopReason"`
-	Usage      *Usage     `json:"usage,omitempty"`
 }
 
 // UnmarshalJSON implements json.Unmarshaler.
@@ -8604,8 +8675,7 @@ func (r *PromptResponse) UnmarshalJSON(data []byte) error {
 	type alias PromptResponse
 	decoded := alias{}
 	raw := struct {
-		Meta  json.RawMessage `json:"_meta"`
-		Usage json.RawMessage `json:"usage"`
+		Meta json.RawMessage `json:"_meta"`
 		*alias
 	}{alias: &decoded}
 	if err := unmarshalJSON(data, &raw); err != nil {
@@ -8615,12 +8685,6 @@ func (r *PromptResponse) UnmarshalJSON(data []byte) error {
 		var value Meta
 		if err := unmarshalJSON(raw.Meta, &value); err == nil {
 			decoded.Meta = value
-		}
-	}
-	if len(raw.Usage) > 0 {
-		var value *Usage
-		if err := unmarshalJSON(raw.Usage, &value); err == nil {
-			decoded.Usage = value
 		}
 	}
 	*r = PromptResponse(decoded)
@@ -9265,6 +9329,7 @@ type QuotaPool struct {
 	Meters      []QuotaMeter    `json:"meters"`
 	PoolID      QuotaPoolId     `json:"poolId"`
 	State       *QuotaPoolState `json:"state,omitempty"`
+	Url         *string         `json:"url,omitempty"`
 }
 
 // QuotaPoolId: **UNSTABLE**
@@ -9388,12 +9453,19 @@ func (r *QuotaStatusResponse) UnmarshalJSON(data []byte) error {
 //
 // This capability is not part of the spec yet, and may be removed or changed at any point.
 //
-// Notification sent by the Agent when the quota data it holds changes.
+// Notification the Agent sends when its quota data changes.
 //
-// Carries the same fields as the `quota/status` response. Each notification is a full
-// snapshot that replaces the one the Client holds. Agents that advertise the `quota`
-// capability MAY send it at any time after `initialize`, and SHOULD NOT send a snapshot
-// that is the same as the last one sent on the connection.
+// Each notification has the same fields as a `quota/status` result. It is a
+// complete snapshot that replaces the quota data the Client holds for the
+// whole connection.
+//
+// Agents that advertise `quota` MAY send `quota/status_update` at any time
+// after `initialize`.
+//
+// The Agent SHOULD NOT send `quota/status_update` if it would repeat the
+// previous quota snapshot. The previous snapshot is the `quota/status`
+// result or `quota/status_update` notification the Agent sent most recently
+// on the same connection.
 type QuotaStatusUpdateNotification struct {
 	Meta  Meta        `json:"_meta,omitzero"`
 	Pools []QuotaPool `json:"pools"`
@@ -11173,14 +11245,12 @@ func (n *SessionNotification) UnmarshalJSON(data []byte) error {
 	return nil
 }
 
-// SessionOptionsCapabilities: **UNSTABLE**
+// SessionOptionsCapabilities: Capabilities for the `session/options` method.
 //
-// This capability is not part of the spec yet, and may be removed or changed at any point.
-//
-// Capabilities for the `session/options` method.
-//
-// Supplying `{}` means the agent supports `session/options` and accepts initial config
+// Supplying `{}` means the Agent supports `session/options` and accepts initial config
 // option values on session setup requests.
+//
+// See protocol docs: [Checking support](https://agentclientprotocol.com/protocol/v1/draft/session-config-options#checking-support)
 type SessionOptionsCapabilities struct {
 	Meta Meta `json:"_meta,omitzero"`
 }
@@ -11206,19 +11276,17 @@ func (c *SessionOptionsCapabilities) UnmarshalJSON(data []byte) error {
 	return nil
 }
 
-// SessionOptionsRequest: **UNSTABLE**
-//
-// This capability is not part of the spec yet, and may be removed or changed at any point.
-//
-// Request parameters for `session/options`, which returns the config options a session
-// would start with, without creating or resuming a session.
+// SessionOptionsRequest: Request parameters for `session/options`, which returns the config options a session
+// would start with, without creating or resuming it.
 //
 // Only available if the Agent supports the `sessionCapabilities.options` capability.
 //
-// `session/options` MUST NOT create or resume a session, send `session/update`
-// notifications, add an entry to `session/list`, or change an existing session. Agents
-// SHOULD NOT connect to MCP servers to answer it. Agents MAY start their runtime to resolve
-// the options. The rules above still hold for it.
+// When it answers `session/options`, the Agent MUST NOT create or resume a session, send
+// `session/update` notifications, add an entry to `session/list`, or change an existing
+// session. It SHOULD NOT connect to MCP servers. It MAY start a process to learn its
+// options, and the same rules apply to that process.
+//
+// See protocol docs: [Querying options](https://agentclientprotocol.com/protocol/v1/draft/session-config-options#querying-options)
 type SessionOptionsRequest struct {
 	Meta                  Meta       `json:"_meta,omitzero"`
 	AdditionalDirectories []string   `json:"additionalDirectories,omitempty"`
@@ -11250,17 +11318,15 @@ func (r *SessionOptionsRequest) UnmarshalJSON(data []byte) error {
 	return nil
 }
 
-// SessionOptionsResponse: **UNSTABLE**
+// SessionOptionsResponse: Response from `session/options`.
 //
-// This capability is not part of the spec yet, and may be removed or changed at any point.
+// The response is a snapshot. The options a session actually starts with are the ones
+// in the session setup response.
 //
-// Response from `session/options`.
+// Agents MUST NOT return `type: "boolean"` options unless the Client advertised
+// `clientCapabilities.session.configOptions.boolean`.
 //
-// The result is a snapshot. The options a session actually starts with are the ones in
-// the session setup response.
-//
-// Agents only return `type: "boolean"` options when the Client advertises
-// `sessionCapabilities.configOptions.boolean`.
+// See protocol docs: [Querying options](https://agentclientprotocol.com/protocol/v1/draft/session-config-options#querying-options)
 type SessionOptionsResponse struct {
 	Meta          Meta                   `json:"_meta,omitzero"`
 	ConfigOptions *[]SessionConfigOption `json:"configOptions,omitempty"`
@@ -11312,13 +11378,20 @@ func (r *SessionOptionsResponse) UnmarshalJSON(data []byte) error {
 	return nil
 }
 
-// SessionReference: A display-only reference to another session that this tool call operates on,
-// such as a subagent it created, delegated to, or is waiting on.
+// SessionReference: A display-only reference to a session the tool call operates on.
 //
-// The referenced session must already be known to the Client through ordinary
-// session setup or a `subagent_update` announcement. The reference does not
-// establish ownership, grant any Client-initiated controls, or report that the
-// referenced session received or finished any work.
+// For example, a tool call that waits for several subagents can include
+// one reference for each child.
+//
+// The Client already knows the session ID from session setup or a
+// `subagent_update` announcement, with one exception. A replayed tool call
+// can keep the recorded ID of an unavailable session.
+//
+// A reference does not announce a session, establish ownership, or give
+// the Client control over it. It does not show whether the session received
+// or finished any work.
+//
+// See protocol docs: [Sessions](https://agentclientprotocol.com/protocol/v1/draft/tool-calls#sessions)
 type SessionReference struct {
 	Meta      Meta      `json:"_meta,omitzero"`
 	SessionID SessionId `json:"sessionId"`
@@ -11609,14 +11682,11 @@ func (c *SessionSystemPromptOverrideCapabilities) UnmarshalJSON(data []byte) err
 	return nil
 }
 
-// SessionTitleCapabilities: **UNSTABLE**
+// SessionTitleCapabilities: Capabilities for the `session/set_title` method.
 //
-// This capability is not part of the spec yet, and may be removed or changed at any point.
+// Supplying `{}` means Clients can set session titles.
 //
-// Capabilities for Client-set session titles.
-//
-// Supplying `{}` means the agent supports `session/set_title`. Agents report titles
-// through `session/list` and `session_info_update` without this capability.
+// See protocol docs: [Checking support](https://agentclientprotocol.com/protocol/v1/draft/session-titles#checking-support)
 type SessionTitleCapabilities struct {
 	Meta Meta `json:"_meta,omitzero"`
 }
@@ -11658,6 +11728,7 @@ type SessionUpdate struct {
 	ConfigOptions         []SessionConfigOption `json:"configOptions,omitempty"`
 	Content               any                   `json:"content,omitempty,omitzero"`
 	Cost                  *Cost                 `json:"cost,omitempty"`
+	CumulativeUsage       *CumulativeUsage      `json:"cumulativeUsage,omitempty"`
 	CurrentModeID         SessionModeId         `json:"currentModeId,omitempty"`
 	CursorID              CursorId              `json:"cursorId,omitempty"`
 	Cwd                   *string               `json:"cwd,omitempty"`
@@ -11667,6 +11738,7 @@ type SessionUpdate struct {
 	Kind                  *ToolKind             `json:"kind,omitempty"`
 	Locations             *[]ToolCallLocation   `json:"locations,omitempty"`
 	MessageID             *MessageId            `json:"messageId,omitempty"`
+	Model                 *string               `json:"model,omitempty"`
 	Name                  *string               `json:"name,omitempty"`
 	Plan                  PlanUpdateContent     `json:"plan,omitzero"`
 	PlanID                PlanId                `json:"planId,omitempty"`
@@ -11686,6 +11758,7 @@ type SessionUpdate struct {
 	Title                 *string               `json:"title,omitempty"`
 	ToolCallID            ToolCallId            `json:"toolCallId,omitempty"`
 	UpdatedAt             *string               `json:"updatedAt,omitempty"`
+	Usage                 Usage                 `json:"usage,omitzero"`
 	Used                  uint64                `json:"used,omitempty"`
 	// NullFields lists JSON field names to send as explicit null, regardless of their values.
 	// Decoding records explicit nulls here, separately from omitted fields.
@@ -11714,6 +11787,7 @@ const (
 	SessionUpdateTypeCompactionSummaryChunk  SessionUpdateType = "compaction_summary_chunk"
 	SessionUpdateTypePromptSuggestionsUpdate SessionUpdateType = "prompt_suggestions_update"
 	SessionUpdateTypeCursorUpdate            SessionUpdateType = "cursor_update"
+	SessionUpdateTypeTokenUsage              SessionUpdateType = "token_usage"
 	SessionUpdateTypeSubagentUpdate          SessionUpdateType = "subagent_update"
 	SessionUpdateTypeSessionMessage          SessionUpdateType = "session_message"
 	SessionUpdateTypeSessionMessageChunk     SessionUpdateType = "session_message_chunk"
@@ -11898,6 +11972,21 @@ func CursorUpdateSessionUpdate(cursorID CursorId) SessionUpdate {
 	}
 }
 
+// TokenUsageSessionUpdate creates an SessionUpdate variant: **UNSTABLE**
+//
+// This capability is not part of the spec yet, and may be removed or changed at any point.
+//
+// Reports the tokens that a completed model call used.
+//
+// Agents MUST only send this update when the Client advertised
+// the `session.tokenUsage` Client capability.
+func TokenUsageSessionUpdate(usage Usage) SessionUpdate {
+	return SessionUpdate{
+		SessionUpdate: SessionUpdateTypeTokenUsage,
+		Usage:         usage,
+	}
+}
+
 // SubagentUpdateSessionUpdate creates an SessionUpdate variant: Announces a child session created and owned by this session, or updates
 // that ownership association's metadata.
 //
@@ -11961,6 +12050,7 @@ func (u SessionUpdate) MarshalJSON() ([]byte, error) {
 		Status                **ToolCallStatus       `json:"status,omitempty"`
 		Suggestions           *[]PromptSuggestion    `json:"suggestions,omitempty"`
 		CursorID              *CursorId              `json:"cursorId,omitempty"`
+		Usage                 *Usage                 `json:"usage,omitempty"`
 		SessionID             *SessionId             `json:"sessionId,omitempty"`
 		MessageID             **MessageId            `json:"messageId,omitempty"`
 		Meta                  *Meta                  `json:"_meta,omitempty"`
@@ -12041,6 +12131,10 @@ func (u SessionUpdate) MarshalJSON() ([]byte, error) {
 	if !reflect.ValueOf(u.CursorID).IsZero() {
 		CursorID := u.CursorID
 		w.CursorID = &CursorID
+	}
+	if !reflect.ValueOf(u.Usage).IsZero() {
+		Usage := u.Usage
+		w.Usage = &Usage
 	}
 	if !reflect.ValueOf(u.SessionID).IsZero() {
 		SessionID := u.SessionID
@@ -12176,6 +12270,9 @@ func (u SessionUpdate) MarshalJSON() ([]byte, error) {
 	case SessionUpdateTypeCursorUpdate:
 		CursorID := u.CursorID
 		w.CursorID = &CursorID
+	case SessionUpdateTypeTokenUsage:
+		Usage := u.Usage
+		w.Usage = &Usage
 	case SessionUpdateTypeSubagentUpdate:
 		SessionID := u.SessionID
 		w.SessionID = &SessionID
@@ -12273,6 +12370,7 @@ func (u *SessionUpdate) UnmarshalJSON(data []byte) error {
 		ConfigOptions         json.RawMessage `json:"configOptions"`
 		Content               json.RawMessage `json:"content"`
 		Cost                  json.RawMessage `json:"cost"`
+		CumulativeUsage       json.RawMessage `json:"cumulativeUsage"`
 		CurrentModeID         json.RawMessage `json:"currentModeId"`
 		CursorID              json.RawMessage `json:"cursorId"`
 		Cwd                   json.RawMessage `json:"cwd"`
@@ -12282,6 +12380,7 @@ func (u *SessionUpdate) UnmarshalJSON(data []byte) error {
 		Kind                  json.RawMessage `json:"kind"`
 		Locations             json.RawMessage `json:"locations"`
 		MessageID             json.RawMessage `json:"messageId"`
+		Model                 json.RawMessage `json:"model"`
 		Name                  json.RawMessage `json:"name"`
 		Plan                  json.RawMessage `json:"plan"`
 		PlanID                json.RawMessage `json:"planId"`
@@ -12301,6 +12400,7 @@ func (u *SessionUpdate) UnmarshalJSON(data []byte) error {
 		Title                 json.RawMessage `json:"title"`
 		ToolCallID            json.RawMessage `json:"toolCallId"`
 		UpdatedAt             json.RawMessage `json:"updatedAt"`
+		Usage                 json.RawMessage `json:"usage"`
 		Used                  json.RawMessage `json:"used"`
 	}
 	if err := unmarshalJSON(data, &raw); err != nil {
@@ -12842,6 +12942,12 @@ func (u *SessionUpdate) UnmarshalJSON(data []byte) error {
 					decoded.Cost = value
 				}
 			}
+			if len(raw.CumulativeUsage) > 0 {
+				var value *CumulativeUsage
+				if err := unmarshalJSON(raw.CumulativeUsage, &value); err == nil {
+					decoded.CumulativeUsage = value
+				}
+			}
 			if len(raw.Size) > 0 {
 				var value uint64
 				if err := unmarshalJSON(raw.Size, &value); err != nil {
@@ -13075,6 +13181,37 @@ func (u *SessionUpdate) UnmarshalJSON(data []byte) error {
 					return err
 				}
 				decoded.CursorID = value
+			}
+			return nil
+		}()
+	case "token_usage":
+		err = func() error {
+			decoded = alias{}
+			if tagErr != nil {
+				return tagErr
+			}
+			decoded.SessionUpdate = tag
+			if err := requireJSONProperties(data, []string{"sessionUpdate", "usage"}, []string{"sessionUpdate", "usage"}); err != nil {
+				return err
+			}
+			if len(raw.Meta) > 0 {
+				var value Meta
+				if err := unmarshalJSON(raw.Meta, &value); err == nil {
+					decoded.Meta = value
+				}
+			}
+			if len(raw.Model) > 0 {
+				var value *string
+				if err := unmarshalJSON(raw.Model, &value); err == nil {
+					decoded.Model = value
+				}
+			}
+			if len(raw.Usage) > 0 {
+				var value Usage
+				if err := unmarshalJSON(raw.Usage, &value); err != nil {
+					return err
+				}
+				decoded.Usage = value
 			}
 			return nil
 		}()
@@ -13630,19 +13767,19 @@ func (r *SetSessionModeResponse) UnmarshalJSON(data []byte) error {
 	return nil
 }
 
-// SetSessionTitleRequest: **UNSTABLE**
-//
-// This capability is not part of the spec yet, and may be removed or changed at any point.
-//
-// Request parameters for setting the title of a session.
+// SetSessionTitleRequest: Request parameters for setting the title of a session.
 //
 // Only available if the Agent supports the `sessionCapabilities.title` capability.
 //
-// The session does not need to be active on the connection. Any session the Agent would
-// return from `session/list` can be retitled. A session that does not exist gets `-32002`.
+// The Agent doesn't require the session to be active on this connection.
+// If the session does not exist, the
+// [recommended response](https://agentclientprotocol.com/protocol/v1/draft/error#unknown-sessions)
+// is `-32002` (Resource not found) with `data.sessionId` set to `params.sessionId`.
 //
-// The Agent responds only after it has stored the title. After a successful response, the
-// Agent SHOULD NOT replace the title with one it generates automatically.
+// The Agent returns success only after storing the title. It SHOULD NOT
+// replace the stored title with one it generates.
+//
+// See protocol docs: [Setting a title](https://agentclientprotocol.com/protocol/v1/draft/session-titles#setting-a-title)
 type SetSessionTitleRequest struct {
 	Meta      Meta      `json:"_meta,omitzero"`
 	SessionID SessionId `json:"sessionId"`
@@ -13673,11 +13810,9 @@ func (r *SetSessionTitleRequest) UnmarshalJSON(data []byte) error {
 	return nil
 }
 
-// SetSessionTitleResponse: **UNSTABLE**
+// SetSessionTitleResponse: Response from setting the title of a session.
 //
-// This capability is not part of the spec yet, and may be removed or changed at any point.
-//
-// Response from setting the title of a session.
+// See protocol docs: [Setting a title](https://agentclientprotocol.com/protocol/v1/draft/session-titles#setting-a-title)
 type SetSessionTitleResponse struct {
 	Meta  Meta   `json:"_meta,omitzero"`
 	Title string `json:"title"`
@@ -13717,7 +13852,6 @@ type StateUpdate struct {
 	Meta       Meta            `json:"_meta,omitzero"`
 	Error      *Error          `json:"error,omitempty"`
 	StopReason any             `json:"stopReason,omitempty"`
-	Usage      *Usage          `json:"usage,omitempty"`
 	// ExtraFields retains extension properties explicitly permitted by the schema.
 	// Known properties take precedence when encoding.
 	ExtraFields map[string]json.RawMessage `json:"-"`
@@ -13799,7 +13933,6 @@ func (u *StateUpdate) UnmarshalJSON(data []byte) error {
 		Meta       json.RawMessage `json:"_meta"`
 		Error      json.RawMessage `json:"error"`
 		StopReason json.RawMessage `json:"stopReason"`
-		Usage      json.RawMessage `json:"usage"`
 	}
 	if err := unmarshalJSON(data, &raw); err != nil {
 		return err
@@ -13845,12 +13978,6 @@ func (u *StateUpdate) UnmarshalJSON(data []byte) error {
 					decoded.Meta = value
 				}
 			}
-			if len(raw.Usage) > 0 {
-				var value *Usage
-				if err := unmarshalJSON(raw.Usage, &value); err == nil {
-					decoded.Usage = value
-				}
-			}
 			return nil
 		}()
 		if err != nil {
@@ -13869,10 +13996,23 @@ func (u *StateUpdate) UnmarshalJSON(data []byte) error {
 						decoded.Meta = value
 					}
 				}
-				if len(raw.Usage) > 0 {
-					var value *Usage
-					if err := unmarshalJSON(raw.Usage, &value); err == nil {
-						decoded.Usage = value
+				return nil
+			}()
+		}
+		if err != nil {
+			err = func() error {
+				decoded = alias{}
+				if tagErr != nil {
+					return tagErr
+				}
+				decoded.State = tag
+				if err := requireJSONProperties(data, []string{"state", "stopReason"}, []string{"state", "stopReason"}); err != nil {
+					return err
+				}
+				if len(raw.Meta) > 0 {
+					var value Meta
+					if err := unmarshalJSON(raw.Meta, &value); err == nil {
+						decoded.Meta = value
 					}
 				}
 				return nil
@@ -13894,12 +14034,6 @@ func (u *StateUpdate) UnmarshalJSON(data []byte) error {
 						decoded.Meta = value
 					}
 				}
-				if len(raw.Usage) > 0 {
-					var value *Usage
-					if err := unmarshalJSON(raw.Usage, &value); err == nil {
-						decoded.Usage = value
-					}
-				}
 				return nil
 			}()
 		}
@@ -13917,37 +14051,6 @@ func (u *StateUpdate) UnmarshalJSON(data []byte) error {
 					var value Meta
 					if err := unmarshalJSON(raw.Meta, &value); err == nil {
 						decoded.Meta = value
-					}
-				}
-				if len(raw.Usage) > 0 {
-					var value *Usage
-					if err := unmarshalJSON(raw.Usage, &value); err == nil {
-						decoded.Usage = value
-					}
-				}
-				return nil
-			}()
-		}
-		if err != nil {
-			err = func() error {
-				decoded = alias{}
-				if tagErr != nil {
-					return tagErr
-				}
-				decoded.State = tag
-				if err := requireJSONProperties(data, []string{"state", "stopReason"}, []string{"state", "stopReason"}); err != nil {
-					return err
-				}
-				if len(raw.Meta) > 0 {
-					var value Meta
-					if err := unmarshalJSON(raw.Meta, &value); err == nil {
-						decoded.Meta = value
-					}
-				}
-				if len(raw.Usage) > 0 {
-					var value *Usage
-					if err := unmarshalJSON(raw.Usage, &value); err == nil {
-						decoded.Usage = value
 					}
 				}
 				return nil
@@ -13973,12 +14076,6 @@ func (u *StateUpdate) UnmarshalJSON(data []byte) error {
 					var value *Error
 					if err := unmarshalJSON(raw.Error, &value); err == nil {
 						decoded.Error = value
-					}
-				}
-				if len(raw.Usage) > 0 {
-					var value *Usage
-					if err := unmarshalJSON(raw.Usage, &value); err == nil {
-						decoded.Usage = value
 					}
 				}
 				return nil
@@ -14007,13 +14104,7 @@ func (u *StateUpdate) UnmarshalJSON(data []byte) error {
 					}
 					decoded.StopReason = value
 				}
-				if len(raw.Usage) > 0 {
-					var value *Usage
-					if err := unmarshalJSON(raw.Usage, &value); err == nil {
-						decoded.Usage = value
-					}
-				}
-				extra, err := captureJSONExtraFields(data, []string{"_meta", "state", "stopReason", "usage"})
+				extra, err := captureJSONExtraFields(data, []string{"_meta", "state", "stopReason"})
 				if err != nil {
 					return err
 				}
@@ -14043,12 +14134,6 @@ func (u *StateUpdate) UnmarshalJSON(data []byte) error {
 						return err
 					}
 					decoded.StopReason = value
-				}
-				if len(raw.Usage) > 0 {
-					var value *Usage
-					if err := unmarshalJSON(raw.Usage, &value); err == nil {
-						decoded.Usage = value
-					}
 				}
 				return nil
 			}()
@@ -14726,6 +14811,81 @@ func (i *TitledMultiSelectItems) UnmarshalJSON(data []byte) error {
 	}
 	*i = TitledMultiSelectItems(decoded)
 	return nil
+}
+
+// TokenUsage: **UNSTABLE**
+//
+// This capability is not part of the spec yet, and may be removed or changed at any point.
+//
+// Reports the tokens that a completed model call used.
+//
+// Each update reports new usage. Agents MUST NOT report the same tokens in more than
+// one update, and MUST NOT include estimates. Agents SHOULD send one update for each
+// model call. An Agent that only knows the combined usage of several calls MAY report
+// them in one update.
+//
+// An Agent reports a model call on the session that made it. A child session's calls
+// are sent with the child's `sessionId` and are not repeated on its parent.
+//
+// This update is not part of the conversation history. Agents SHOULD NOT send it
+// again when `session/load` replays the conversation.
+//
+// Agents MUST only send this update when the Client advertised
+// the `session.tokenUsage` Client capability.
+//
+// See the [Token Usage RFD](https://agentclientprotocol.com/rfds/token-usage).
+type TokenUsage struct {
+	Meta  Meta    `json:"_meta,omitzero"`
+	Model *string `json:"model,omitempty"`
+	Usage Usage   `json:"usage"`
+}
+
+// UnmarshalJSON implements json.Unmarshaler.
+func (u *TokenUsage) UnmarshalJSON(data []byte) error {
+	if err := requireJSONProperties(data, []string{"usage"}, []string{"usage"}); err != nil {
+		return err
+	}
+	type alias TokenUsage
+	decoded := alias{}
+	raw := struct {
+		Meta  json.RawMessage `json:"_meta"`
+		Model json.RawMessage `json:"model"`
+		*alias
+	}{alias: &decoded}
+	if err := unmarshalJSON(data, &raw); err != nil {
+		return err
+	}
+	if len(raw.Meta) > 0 {
+		var value Meta
+		if err := unmarshalJSON(raw.Meta, &value); err == nil {
+			decoded.Meta = value
+		}
+	}
+	if len(raw.Model) > 0 {
+		var value *string
+		if err := unmarshalJSON(raw.Model, &value); err == nil {
+			decoded.Model = value
+		}
+	}
+	*u = TokenUsage(decoded)
+	return nil
+}
+
+// TokenUsageCapabilities: **UNSTABLE**
+//
+// This capability is not part of the spec yet, and may be removed or changed at any point.
+//
+// Client support for `token_usage` session updates.
+//
+// Agents MUST only send `token_usage` to a Client that advertised this capability.
+//
+// See the [Token Usage RFD](https://agentclientprotocol.com/rfds/token-usage).
+type TokenUsageCapabilities map[string]any
+
+// UnmarshalJSON preserves unstructured numbers as json.Number.
+func (c *TokenUsageCapabilities) UnmarshalJSON(data []byte) error {
+	type plain TokenUsageCapabilities
+	return unmarshalJSON(data, (*plain)(c))
 }
 
 // ToolCall: Represents a tool call that the language model has requested.
@@ -15503,20 +15663,29 @@ func (i *UnstructuredCommandInput) UnmarshalJSON(data []byte) error {
 //
 // This capability is not part of the spec yet, and may be removed or changed at any point.
 //
-// Token usage information for a prompt turn.
+// Token counts.
+//
+// `totalTokens` is the only required count. Every other count is a part of a larger
+// one. `inputTokens` and `outputTokens` are parts of `totalTokens`, the two cache
+// counts are parts of `inputTokens`, and `thoughtTokens` is a part of `outputTokens`.
+// A count includes its parts whether or not the Agent sends them.
+//
+// Tokens of every kind count toward these fields, including image and audio tokens.
+//
+// See the [Token Usage RFD](https://agentclientprotocol.com/rfds/token-usage).
 type Usage struct {
 	Meta              Meta    `json:"_meta,omitzero"`
 	CachedReadTokens  *uint64 `json:"cachedReadTokens,omitempty"`
 	CachedWriteTokens *uint64 `json:"cachedWriteTokens,omitempty"`
-	InputTokens       uint64  `json:"inputTokens"`
-	OutputTokens      uint64  `json:"outputTokens"`
+	InputTokens       *uint64 `json:"inputTokens,omitempty"`
+	OutputTokens      *uint64 `json:"outputTokens,omitempty"`
 	ThoughtTokens     *uint64 `json:"thoughtTokens,omitempty"`
 	TotalTokens       uint64  `json:"totalTokens"`
 }
 
 // UnmarshalJSON implements json.Unmarshaler.
 func (u *Usage) UnmarshalJSON(data []byte) error {
-	if err := requireJSONProperties(data, []string{"totalTokens", "inputTokens", "outputTokens"}, []string{"inputTokens", "outputTokens", "totalTokens"}); err != nil {
+	if err := requireJSONProperties(data, []string{"totalTokens"}, []string{"totalTokens"}); err != nil {
 		return err
 	}
 	type alias Usage
@@ -15525,6 +15694,8 @@ func (u *Usage) UnmarshalJSON(data []byte) error {
 		Meta              json.RawMessage `json:"_meta"`
 		CachedReadTokens  json.RawMessage `json:"cachedReadTokens"`
 		CachedWriteTokens json.RawMessage `json:"cachedWriteTokens"`
+		InputTokens       json.RawMessage `json:"inputTokens"`
+		OutputTokens      json.RawMessage `json:"outputTokens"`
 		ThoughtTokens     json.RawMessage `json:"thoughtTokens"`
 		*alias
 	}{alias: &decoded}
@@ -15549,6 +15720,18 @@ func (u *Usage) UnmarshalJSON(data []byte) error {
 			decoded.CachedWriteTokens = value
 		}
 	}
+	if len(raw.InputTokens) > 0 {
+		var value *uint64
+		if err := unmarshalJSON(raw.InputTokens, &value); err == nil {
+			decoded.InputTokens = value
+		}
+	}
+	if len(raw.OutputTokens) > 0 {
+		var value *uint64
+		if err := unmarshalJSON(raw.OutputTokens, &value); err == nil {
+			decoded.OutputTokens = value
+		}
+	}
 	if len(raw.ThoughtTokens) > 0 {
 		var value *uint64
 		if err := unmarshalJSON(raw.ThoughtTokens, &value); err == nil {
@@ -15561,10 +15744,11 @@ func (u *Usage) UnmarshalJSON(data []byte) error {
 
 // UsageUpdate: Context window and cost update for a session.
 type UsageUpdate struct {
-	Meta Meta   `json:"_meta,omitzero"`
-	Cost *Cost  `json:"cost,omitempty"`
-	Size uint64 `json:"size"`
-	Used uint64 `json:"used"`
+	Meta            Meta             `json:"_meta,omitzero"`
+	Cost            *Cost            `json:"cost,omitempty"`
+	CumulativeUsage *CumulativeUsage `json:"cumulativeUsage,omitempty"`
+	Size            uint64           `json:"size"`
+	Used            uint64           `json:"used"`
 }
 
 // UnmarshalJSON implements json.Unmarshaler.
@@ -15575,8 +15759,9 @@ func (u *UsageUpdate) UnmarshalJSON(data []byte) error {
 	type alias UsageUpdate
 	decoded := alias{}
 	raw := struct {
-		Meta json.RawMessage `json:"_meta"`
-		Cost json.RawMessage `json:"cost"`
+		Meta            json.RawMessage `json:"_meta"`
+		Cost            json.RawMessage `json:"cost"`
+		CumulativeUsage json.RawMessage `json:"cumulativeUsage"`
 		*alias
 	}{alias: &decoded}
 	if err := unmarshalJSON(data, &raw); err != nil {
@@ -15592,6 +15777,12 @@ func (u *UsageUpdate) UnmarshalJSON(data []byte) error {
 		var value *Cost
 		if err := unmarshalJSON(raw.Cost, &value); err == nil {
 			decoded.Cost = value
+		}
+	}
+	if len(raw.CumulativeUsage) > 0 {
+		var value *CumulativeUsage
+		if err := unmarshalJSON(raw.CumulativeUsage, &value); err == nil {
+			decoded.CumulativeUsage = value
 		}
 	}
 	*u = UsageUpdate(decoded)
@@ -16084,6 +16275,7 @@ func (p *QuotaPool) UnmarshalJSON(data []byte) error {
 		Label       json.RawMessage `json:"label"`
 		Meters      json.RawMessage `json:"meters"`
 		State       json.RawMessage `json:"state"`
+		Url         json.RawMessage `json:"url"`
 		*alias
 	}{alias: &decoded}
 	if err := unmarshalJSON(data, &raw); err != nil {
@@ -16123,6 +16315,12 @@ func (p *QuotaPool) UnmarshalJSON(data []byte) error {
 		var value *QuotaPoolState
 		if err := unmarshalJSON(raw.State, &value); err == nil {
 			decoded.State = value
+		}
+	}
+	if len(raw.Url) > 0 {
+		var value *string
+		if err := unmarshalJSON(raw.Url, &value); err == nil {
+			decoded.Url = value
 		}
 	}
 	*p = QuotaPool(decoded)
