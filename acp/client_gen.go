@@ -180,17 +180,15 @@ func (c *Client) SessionDelete(ctx context.Context, params *DeleteSessionRequest
 //
 // This capability is not part of the spec yet, and may be removed or changed at any point.
 //
-// Forks an existing session to create a new independent session.
+// Creates an independent session from the history before the
+// [fork point](https://agentclientprotocol.com/protocol/v1/draft/session-fork#the-fork-point).
 //
-// This method is only available if the agent advertises the `sessionCapabilities.fork` capability.
+// Clients can call `session/fork` only if the Agent advertises
+// `sessionCapabilities.fork`.
 //
-// The agent should create a new session with the same conversation context as the
-// original, allowing operations like generating summaries without affecting the
-// original session's history.
-//
-// As with `session/new`, the forked session is active once the agent responds,
-// set up with the request's `cwd`, `additionalDirectories`, and `mcpServers`.
-// The client can prompt it without calling `session/load` or `session/resume` first.
+// The new session uses the request's `cwd`, `additionalDirectories`, and
+// `mcpServers`. Once the Agent responds, the Client can send `session/prompt`
+// without calling `session/load` or `session/resume` first.
 func (c *Client) SessionFork(ctx context.Context, params *ForkSessionRequest) (*ForkSessionResponse, error) {
 	return call[ForkSessionResponse](ctx, c.rpc.conn, MethodSessionFork, params)
 }
@@ -234,13 +232,9 @@ func (c *Client) SessionNew(ctx context.Context, params *NewSessionRequest) (*Ne
 	return call[NewSessionResponse](ctx, c.rpc.conn, MethodSessionNew, params)
 }
 
-// SessionOptions: **UNSTABLE**
+// SessionOptions: Returns the config options a session would start with, without creating or resuming a session.
 //
-// This capability is not part of the spec yet, and may be removed or changed at any point.
-//
-// Returns the config options a session would start with, without creating or resuming a session.
-//
-// This method is only available if the agent advertises the `sessionCapabilities.options` capability.
+// This method is only available if the Agent advertises the `sessionCapabilities.options` capability.
 func (c *Client) SessionOptions(ctx context.Context, params *SessionOptionsRequest) (*SessionOptionsResponse, error) {
 	return call[SessionOptionsResponse](ctx, c.rpc.conn, MethodSessionOptions, params)
 }
@@ -292,16 +286,13 @@ func (c *Client) SessionSetMode(ctx context.Context, params *SetSessionModeReque
 	return call[SetSessionModeResponse](ctx, c.rpc.conn, MethodSessionSetMode, params)
 }
 
-// SessionSetTitle: **UNSTABLE**
+// SessionSetTitle: Sets the title of a session.
 //
-// This capability is not part of the spec yet, and may be removed or changed at any point.
+// This method is only available if the Agent advertises the `sessionCapabilities.title` capability.
 //
-// Sets the title of a session.
-//
-// This method is only available if the agent advertises the `sessionCapabilities.title` capability.
-//
-// The session does not need to be active on the connection. The agent stores the
-// title and returns the stored title, which may be normalized.
+// The Client can use an ID from `session/list` without loading or resuming the
+// session first. The Agent returns the title it stored, which can differ
+// from the requested title.
 func (c *Client) SessionSetTitle(ctx context.Context, params *SetSessionTitleRequest) (*SetSessionTitleResponse, error) {
 	return call[SetSessionTitleResponse](ctx, c.rpc.conn, MethodSessionSetTitle, params)
 }
